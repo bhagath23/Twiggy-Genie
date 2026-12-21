@@ -15,7 +15,7 @@ React + TypeScript + Tailwind CSS
     -> PostgreSQL (SQLAlchemy, Alembic)
 ```
 
-Docker is planned for packaging. The directories reserve boundaries, with no database schema, migrations, token issuer, tool registration, graph or frontend build yet.
+Phase 2A runs PostgreSQL 17 in Docker Compose. FastAPI uses request-scoped SQLAlchemy sessions. Alembic owns schema changes. The offline seed transaction validates v1 and upserts catalog rows by original ID. See [account and storage contracts](docs/accounts.md) for the implemented endpoints, schema and identity boundary.
 
 - `api/` and `schemas/` handle HTTP and typed request/response contracts. `core/` holds shared configuration.
 - `auth/` verifies credentials. Each request must carry authenticated identity through MCP and Commerce. Scope carts, orders, confirmations, retries and conversation state to that identity. Check ownership on every read and write, including by opaque ID.
@@ -30,7 +30,7 @@ These names and paths are reserved. The dataset does not specify full payload sc
 
 | Surface | Planned responsibility |
 | --- | --- |
-| `POST /api/eval/token` | Issue a scoped evaluation token for an authorized evaluator and user profile. |
+| `POST /api/eval/token` | Implemented. Publicly creates an independent evaluation identity and returns its bearer token. |
 | `/mcp` | Serve authenticated MCP over Streamable HTTP. Validate access on each request. |
 | `search_restaurants` | Search the catalog by location and filters, returning safe summaries and original IDs. |
 | `get_menu` | Look up a restaurant by original ID and return structured dishes with price and dietary information. |
@@ -42,3 +42,4 @@ These names and paths are reserved. The dataset does not specify full payload sc
 | `cancel_order` | Check ownership and permitted state transitions before cancellation. |
 
 The samples include a second confirmation above ₹2,000. Verify the exact rule and how confirmation is captured before implementing checkout.
+

@@ -1,6 +1,6 @@
 # Working on Twiggy Genie
 
-- Keep Phase 1 limited to scaffolding, liveness routes, read-only validation, documentation and tests. Get review before implementing later phases. Do not commit or push without authorization.
+- Phase 2A covers PostgreSQL infrastructure, migrations, catalog seeding, accounts and authentication. Get review before implementing later phases. Do not commit or push without authorization.
 - Use Python 3.12, typed functions, small modules and pinned direct dependencies in backend/requirements.txt. Run commands from the repository root as documented in README.md.
 - Keep HTTP handlers thin. Put future business rules in services and deterministic guardrails. Never rely on prompts or model decisions for authorization, diet, allergens, pricing, availability, confirmation or order state.
 - Derive identity from verified credentials. Scope all private state and storage access to the authenticated user. Never accept a tool-supplied user ID as authority.
@@ -8,3 +8,4 @@
 - Never store credentials in code, examples, tests or logs. Keep .env files out of Git. Use .env.example only for blank placeholders.
 - Avoid RAG, vector databases and unnecessary frameworks. Keep the future contract in ARCHITECTURE.md current and distinguish planned work from tested behavior.
 - Add pytest coverage for changes. Use temporary copies for negative dataset tests. Run the validator, pip check and the full pytest suite before reporting results. Disclose untested components.
+
