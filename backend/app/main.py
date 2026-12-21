@@ -2,6 +2,8 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from backend.app.api.checkout import router as checkout_router
+from backend.app.services.cart import CommerceError
 from backend.app.api.accounts import router
 
 from backend.app.api.catalogue import router as catalogue_router
@@ -11,7 +13,14 @@ app = FastAPI(title="Twiggy Genie", redoc_url=None)
 
 
 app.include_router(router)
+app.include_router(checkout_router)
 app.include_router(catalogue_router)
+
+
+@app.exception_handler(CommerceError)
+async def commerce_error(request: Request, exc: CommerceError) -> JSONResponse:
+    return JSONResponse(status_code=exc.status, content={"code": exc.code})
+
 
 
 @app.exception_handler(UnknownRestaurant)
@@ -22,6 +31,8 @@ async def unknown_restaurant(request: Request, exc: UnknownRestaurant) -> JSONRe
 @app.exception_handler(RequestValidationError)
 async def invalid_request(request: Request, exc: RequestValidationError) -> JSONResponse:
     # Validation inputs can contain passwords or private profile data.
+    if any(err["loc"] == ("body", "quantity") for err in exc.errors()):
+        return JSONResponse(status_code=422, content={"code": "INVALID_QUANTITY", "detail": "Quantity must be an integer from 1 to 99"})
     return JSONResponse(status_code=422, content={"detail": "Invalid request fields"})
 
 
@@ -33,5 +44,7 @@ def root() -> dict[str, str]:
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
 
 

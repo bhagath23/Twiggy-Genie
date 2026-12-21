@@ -47,3 +47,7 @@ The samples include a second confirmation above ₹2,000. Verify the exact rule 
 ## Phase 2B
 
 Authenticated catalogue routes delegate to services/catalogue.py. One joined catalogue query applies city, availability, text, price, spice and rating constraints. Deterministic Python guardrails check every candidate dish against both diets and the union of allergens. Travel time is calculated once per candidate restaurant. Grouping, ranking and pagination run in memory over the city-scoped candidates. This fits the 3,000-dish v1 dataset. Future MCP adapters can consume the same service and typed outputs. See [catalogue contracts](docs/catalogue.md).
+
+## Phase 2C
+
+Authenticated REST adapters invoke request-scoped cart and order services. The profile row lock serializes cart creation, mutations and checkout with profile updates. Share locks protect prices and restaurant availability through commit. The cart version and a digest of the validated cart and profile bind each preview to its owner. The six checkout tables store carts, cart lines, confirmations, orders, immutable purchase lines and status events. Order reads advance the persisted simulation under an order lock. See the [checkout contract](docs/checkout.md) for stages, timing and cancellation policy.

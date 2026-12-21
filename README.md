@@ -1,6 +1,6 @@
 # Twiggy Genie
 
-Phase 2B adds authenticated catalogue search and menus. See [catalogue contracts](docs/catalogue.md) and the local [Swagger UI](http://127.0.0.1:8010/docs). Phase 2A provides FastAPI accounts, profiles, evaluation tokens and a PostgreSQL catalog. Read [accounts and API examples](docs/accounts.md), [architecture](ARCHITECTURE.md) and the [dataset audit](docs/dataset.md).
+Phase 2C adds transactional carts, single-use confirmations and simulated orders. See the [checkout API and PowerShell examples](docs/checkout.md). Phase 2B adds authenticated catalogue search and menus. See [catalogue contracts](docs/catalogue.md) and the local [Swagger UI](http://127.0.0.1:8010/docs). Phase 2A provides FastAPI accounts, profiles, evaluation tokens and a PostgreSQL catalog. Read [accounts and API examples](docs/accounts.md), [architecture](ARCHITECTURE.md) and the [dataset audit](docs/dataset.md).
 
 ## Local setup in PowerShell
 
@@ -35,4 +35,5 @@ Expand-Archive -LiteralPath $archive.FullName -DestinationPath data
 ```
 
 The validator checks all six source files. Its strict mode reports the documented v1 warnings with exit code 1. Re-running the seed refreshes catalog values by original ID.
+
 
