@@ -1,6 +1,6 @@
 # Twiggy Genie
 
-Phase 2A provides FastAPI accounts, profiles, evaluation tokens and a PostgreSQL catalog. Read [accounts and API examples](docs/accounts.md), [architecture](ARCHITECTURE.md) and the [dataset audit](docs/dataset.md).
+Phase 2B adds authenticated catalogue search and menus. See [catalogue contracts](docs/catalogue.md) and the local [Swagger UI](http://127.0.0.1:8010/docs). Phase 2A provides FastAPI accounts, profiles, evaluation tokens and a PostgreSQL catalog. Read [accounts and API examples](docs/accounts.md), [architecture](ARCHITECTURE.md) and the [dataset audit](docs/dataset.md).
 
 ## Local setup in PowerShell
 
@@ -18,7 +18,7 @@ docker compose up -d --wait
 & $python -m alembic upgrade head
 & $python -m scripts.seed
 & $python -m pytest -q
-& $python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
+& $python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8010
 ```
 
 GET / returns the application name and GET /health returns process liveness. Use Ctrl+C to stop the API and `docker compose stop` to pause PostgreSQL with its volume retained. The pytest integration fixture launches a separate postgres:17 container on an ephemeral localhost port with temporary storage and fresh credentials, migrates it and removes it after testing.
@@ -35,3 +35,4 @@ Expand-Archive -LiteralPath $archive.FullName -DestinationPath data
 ```
 
 The validator checks all six source files. Its strict mode reports the documented v1 warnings with exit code 1. Re-running the seed refreshes catalog values by original ID.
+

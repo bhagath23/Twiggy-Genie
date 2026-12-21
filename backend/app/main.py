@@ -4,10 +4,19 @@ from fastapi.responses import JSONResponse
 
 from backend.app.api.accounts import router
 
-app = FastAPI(title="Twiggy Genie", docs_url=None, redoc_url=None, openapi_url=None)
+from backend.app.api.catalogue import router as catalogue_router
+from backend.app.services.catalogue import UnknownRestaurant
+
+app = FastAPI(title="Twiggy Genie", redoc_url=None)
 
 
 app.include_router(router)
+app.include_router(catalogue_router)
+
+
+@app.exception_handler(UnknownRestaurant)
+async def unknown_restaurant(request: Request, exc: UnknownRestaurant) -> JSONResponse:
+    return JSONResponse(status_code=404, content={"detail": "Unknown restaurant"})
 
 
 @app.exception_handler(RequestValidationError)
@@ -24,4 +33,5 @@ def root() -> dict[str, str]:
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
+
 

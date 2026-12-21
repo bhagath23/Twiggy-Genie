@@ -2,6 +2,8 @@ from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, SecretStr, field_validator, model_validator
 
+from backend.app.guardrails.catalogue import normalize_allergens
+
 CENTERS = {"Bengaluru": (12.9716, 77.5946), "Mumbai": (19.0760, 72.8777),
            "Delhi": (28.6139, 77.2090), "Hyderabad": (17.3850, 78.4867),
            "Chennai": (13.0827, 80.2707), "Pune": (18.5204, 73.8567)}
@@ -17,9 +19,7 @@ class Input(BaseModel):
     @field_validator("allergens", mode="before", check_fields=False)
     @classmethod
     def normalize(cls, values: object) -> list[str]:
-        if not isinstance(values, list) or len(values) > 32 or not all(isinstance(v, str) for v in values):
-            raise ValueError("Expected a short list of allergen names")
-        return list(dict.fromkeys(v.strip().lower().replace(" ", "_") for v in values))
+        return normalize_allergens(values)
 
 
 class Credentials(Input):
@@ -58,3 +58,4 @@ class ProfileView(Preferences):
     longitude: float
     address: str | None
     estimated: bool
+
