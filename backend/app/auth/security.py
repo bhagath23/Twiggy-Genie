@@ -30,11 +30,16 @@ def issue(db: Session, user_id: UUID) -> dict[str, str]:
     return {"token": raw}
 
 
+def token_owner(db: Session, token: str) -> UUID | None:
+    if len(token) != 43:
+        return None
+    return db.scalar(select(AccessToken.user_id).where(
+        AccessToken.digest == digest(token), AccessToken.expires_at > func.now()))
+
+
 def identity(db: DB, credential: Annotated[HTTPAuthorizationCredentials | None,
              Depends(HTTPBearer(auto_error=False))]) -> UUID:
-    if credential and len(credential.credentials) == 43:
-        owner = db.scalar(select(AccessToken.user_id).where(
-            AccessToken.digest == digest(credential.credentials), AccessToken.expires_at > func.now()))
-        if owner:
-            return owner
+    owner = token_owner(db, credential.credentials) if credential else None
+    if owner is not None:
+        return owner
     raise HTTPException(401, "Invalid or expired bearer token", headers={"WWW-Authenticate": "Bearer"})

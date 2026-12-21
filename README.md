@@ -37,3 +37,7 @@ Expand-Archive -LiteralPath $archive.FullName -DestinationPath data
 The validator checks all six source files. Its strict mode reports the documented v1 warnings with exit code 1. Re-running the seed refreshes catalog values by original ID.
 
 
+
+## Authenticated MCP (Phase 3)
+
+Use Streamable HTTP at `http://127.0.0.1:8010/mcp`. Obtain a bearer from POST /api/eval/token and send it on each request. The [MCP connection guide](docs/mcp.md) includes PowerShell commands, official Inspector setup, all 13 tool schemas and examples, the acknowledgement exchange and deployment settings.

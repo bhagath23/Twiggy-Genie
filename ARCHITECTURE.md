@@ -51,3 +51,9 @@ Authenticated catalogue routes delegate to services/catalogue.py. One joined cat
 ## Phase 2C
 
 Authenticated REST adapters invoke request-scoped cart and order services. The profile row lock serializes cart creation, mutations and checkout with profile updates. Share locks protect prices and restaurant availability through commit. The cart version and a digest of the validated cart and profile bind each preview to its owner. The six checkout tables store carts, cart lines, confirmations, orders, immutable purchase lines and status events. Order reads advance the persisted simulation under an order lock. See the [checkout contract](docs/checkout.md) for stages, timing and cancellation policy.
+
+## Phase 3
+
+The exact /mcp route delegates to the official Python MCP SDK 1.30.0 StreamableHTTPSessionManager. FastAPI lifespan starts and stops the stateless transport. A request-scoped principal comes from the same database-backed bearer check as REST. The MCP adapter runs commerce services directly using independent SQLAlchemy sessions in worker threads. Cart and checkout transactions retain their existing locks. No database migration is required.
+
+At http://127.0.0.1:8010/mcp, clients authenticate with the token issued by POST /api/eval/token. See the [MCP contracts and Inspector walkthrough](docs/mcp.md) for inputs, outputs, approval stages, host and origin configuration and authentication limits.

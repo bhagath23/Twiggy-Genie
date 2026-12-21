@@ -9,7 +9,10 @@ from backend.app.api.accounts import router
 from backend.app.api.catalogue import router as catalogue_router
 from backend.app.services.catalogue import UnknownRestaurant
 
-app = FastAPI(title="Twiggy Genie", redoc_url=None)
+from backend.app.mcp.transport import AuthenticatedMCP, lifespan
+
+app = FastAPI(title="Twiggy Genie", redoc_url=None, lifespan=lifespan)
+app.add_route("/mcp", AuthenticatedMCP(), methods=["GET", "POST", "DELETE"])
 
 
 app.include_router(router)
@@ -44,6 +47,7 @@ def root() -> dict[str, str]:
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
+
 
 
 
