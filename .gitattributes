@@ -1,0 +1,2 @@
+# Keep challenge files byte-for-byte intact across platforms.
+data/twiggy_genie_v1/** -text
