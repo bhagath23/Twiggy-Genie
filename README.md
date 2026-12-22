@@ -41,3 +41,23 @@ The validator checks all six source files. Its strict mode reports the documente
 ## Authenticated MCP (Phase 3)
 
 Use Streamable HTTP at `http://127.0.0.1:8010/mcp`. Obtain a bearer from POST /api/eval/token and send it on each request. The [MCP connection guide](docs/mcp.md) includes PowerShell commands, official Inspector setup, all 13 tool schemas and examples, the acknowledgement exchange and deployment settings.
+
+## Phase 4 — Genie
+
+The conversation API uses LangGraph and Gemini function calling to interpret food requests. It forwards the authenticated bearer to the real MCP endpoint. Set GEMINI_API_KEY, GENIE_MODEL and a persistent GENIE_STATE_KEY before using the agent. Apply the conversations migration with the existing Alembic upgrade command. See the [agent API and configuration](docs/agent.md), [PowerShell walkthrough](docs/walkthrough.md), [AI usage log](AI_USAGE.md) and [engineering failure log](docs/engineering-failures.md).
+
+## Phase 5 — web app
+
+Start the backend on port 8010 using the setup above. The frontend requires a working Gemini configuration for natural-language ordering. In a second PowerShell window run:
+
+```powershell
+Set-Location frontend
+npm ci
+npm run dev
+```
+
+Open http://127.0.0.1:5185 and create an account. Review your city, diet, allergens and budget in Profile before ordering. Orders and delivery tracking are simulated. Use Chat to build or edit your cart, review the current preview, then explicitly confirm or reject it. A higher-budget checkout prompts for a separate approval. Orders shows history, tracking and cancellation while eligible.
+
+The frontend can be built for Vercel using frontend as its root, npm run build as its build command and dist as its output directory. Set VITE_API_URL to the public HTTPS API base **including /api**, and set WEB_ALLOWED_ORIGINS on the backend to the exact frontend origin. Separate multiple origins with commas. Restart the backend after changing origins and rebuild after changing VITE_API_URL. Keep all private credentials on the backend.
+
+Run npm run build for TypeScript and production bundling. With Chrome installed, the frontend and backend running, and Gemini available, npm run test:ui exercises registration, ordering, multi-turn edits and tracking through the UI. This creates a dedicated account and simulated orders in the configured local database.

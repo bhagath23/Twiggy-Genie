@@ -57,3 +57,13 @@ Authenticated REST adapters invoke request-scoped cart and order services. The p
 The exact /mcp route delegates to the official Python MCP SDK 1.30.0 StreamableHTTPSessionManager. FastAPI lifespan starts and stops the stateless transport. A request-scoped principal comes from the same database-backed bearer check as REST. The MCP adapter runs commerce services directly using independent SQLAlchemy sessions in worker threads. Cart and checkout transactions retain their existing locks. No database migration is required.
 
 At http://127.0.0.1:8010/mcp, clients authenticate with the token issued by POST /api/eval/token. See the [MCP contracts and Inspector walkthrough](docs/mcp.md) for inputs, outputs, approval stages, host and origin configuration and authentication limits.
+
+## Phase 4
+
+The authenticated SSE API persists conversations and turns in PostgreSQL. A per-user advisory lock spans each turn and all conversations for that owner. Persistence transactions close before network I/O. LangGraph routes a classified request to a bounded commerce handler, a deterministic checkout node or a reconciliation node. The Gemini function schema exposes only structured intent extraction. The commerce handler uses official SDK discovery and authenticated Streamable HTTP calls. Short-lived checkout capabilities are encrypted in server-only state. The current cart, prices, order eligibility and lifecycle are always obtained via MCP. See the [agent design and limitations](docs/agent.md).
+
+## Phase 5 — browser client
+
+React, TypeScript, Tailwind CSS and Vite provide the browser client. It uses REST for authentication, profiles, cart summaries and order history. Chat posts a new request UUID and consumes the authenticated SSE response incrementally. Tool activity is collapsible. The client renders backend data as text and reads persisted turns and cart state after the stream completes. Stopping a stream cancels the browser reader; the server may finish the accepted turn. The client polls running history and never retries a mutation automatically.
+
+The bearer is scoped to browser sessionStorage and removed on logout or expiry. Authenticated previews and separate budget approvals submit the public preview binding to the agent. Private confirmation capabilities remain on the server. Order status is refreshed from the simulator on the Orders screen. The FastAPI CORS allowlist uses exact configured origins; the MCP transport retains its own host and origin checks. VITE_API_URL is public build-time configuration.

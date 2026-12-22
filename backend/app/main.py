@@ -1,7 +1,12 @@
+import os
+from pathlib import Path
+from dotenv import dotenv_values
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from backend.app.api.agent import router as agent_router
 from backend.app.api.checkout import router as checkout_router
 from backend.app.services.cart import CommerceError
 from backend.app.api.accounts import router
@@ -12,11 +17,15 @@ from backend.app.services.catalogue import UnknownRestaurant
 from backend.app.mcp.transport import AuthenticatedMCP, lifespan
 
 app = FastAPI(title="Twiggy Genie", redoc_url=None, lifespan=lifespan)
+origins = os.getenv("WEB_ALLOWED_ORIGINS") or dotenv_values(Path(__file__).resolve().parents[2] / ".env").get("WEB_ALLOWED_ORIGINS") or "http://localhost:5185,http://127.0.0.1:5185"
+app.add_middleware(CORSMiddleware, allow_origins=[s.strip() for s in origins.split(",") if s.strip() and s.strip() != "*"],
+                   allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE"], allow_headers=["Authorization", "Content-Type"])
 app.add_route("/mcp", AuthenticatedMCP(), methods=["GET", "POST", "DELETE"])
 
 
 app.include_router(router)
 app.include_router(checkout_router)
+app.include_router(agent_router)
 app.include_router(catalogue_router)
 
 
@@ -47,8 +56,3 @@ def root() -> dict[str, str]:
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
-
-
-
-
-

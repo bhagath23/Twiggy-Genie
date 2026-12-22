@@ -11,3 +11,4 @@ httpx==0.28.1
 argon2-cffi==25.1.0
 email-validator==2.3.0
 python-dotenv==1.2.4
+cryptography==51.0.1
