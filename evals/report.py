@@ -22,7 +22,19 @@ def summarize(path: Path) -> dict:
             corrections.append(row["id"])
     counts=Counter(r["status"] for r in latest.values())
     attempts=[a for r in rows for a in r["attempts"]]
-    usage=[a["model_usage"] for a in attempts if a.get("model_usage")]
+    model_attempts = []
+    for row in rows:
+        for attempt in row["attempts"]:
+            metrics = attempt.get("model_usage", {})
+            if "attempts" in metrics:
+                model_attempts.extend(metrics["attempts"])
+            elif metrics:
+                model_attempts.append({"provider":"gemini","model":row["model"],"outcome":"ok","usage":metrics})
+    usage=[a["usage"] for a in model_attempts if a.get("usage")]
+    gemini_usage=[a["usage"] for a in model_attempts
+                  if a.get("usage") and a["provider"]=="gemini" and a["model"]=="gemini-3.1-flash-lite"]
+    gemini_input=sum(u.get("promptTokenCount",0) for u in gemini_usage)
+    gemini_output=sum(u.get("candidatesTokenCount",0)+u.get("thoughtsTokenCount",0) for u in gemini_usage)
     inp=sum(u.get("promptTokenCount",0) for u in usage)
     out=sum(u.get("candidatesTokenCount",0)+u.get("thoughtsTokenCount",0) for u in usage)
     scorable=counts["pass"]+counts["fail"]
@@ -31,8 +43,9 @@ def summarize(path: Path) -> dict:
                 attempts=len(attempts),mean_tool_calls=mean(len(a.get("tool_calls",[])) for a in attempts),
                 mean_latency_ms=mean(a["elapsed_ms"] for a in attempts),
                 attempts_with_usage=len(usage),input_tokens=inp,output_tokens_including_thinking=out,
-                reported_usage_standard_usd=round((inp*.25+out*1.50)/1_000_000,8)
-                    if usage and {r["model"] for r in rows}=={"gemini-3.1-flash-lite"} else None)
+                provider_outcomes=dict(Counter(a["provider"]+":"+a["outcome"] for a in model_attempts)),
+                reported_usage_standard_usd=round((gemini_input*.25+gemini_output*1.50)/1_000_000,8)
+                    if usage and len(gemini_usage)==len(usage) else None)
 
 
 if __name__=="__main__":

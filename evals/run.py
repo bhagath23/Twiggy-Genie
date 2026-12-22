@@ -104,7 +104,7 @@ def main():
     source=(DATA/"intents.json").read_bytes()
     key=hashlib.sha256(source).hexdigest()
     import os
-    model=os.getenv("GENIE_MODEL","gemini-2.5-flash")
+    model=os.getenv("GENIE_MODEL","gemini-3.1-flash-lite")
     existing=[json.loads(line) for line in args.output.read_text(encoding="utf-8").splitlines()] if args.output.exists() else []
     if any(r["dataset_sha256"]!=key or r["model"]!=model for r in existing):
         parser.error("Use a separate output for a different dataset or model")
@@ -114,7 +114,7 @@ def main():
     if not (os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")):
         parser.error("Configure Gemini before evaluation")
     os.environ["GENIE_STATE_KEY"] = Fernet.generate_key().decode()
-    os.environ.setdefault("GENIE_MODEL_TIMEOUT","40")
+    os.environ.setdefault("GENIE_MODEL_TIMEOUT","8")
     os.environ.setdefault("GENIE_TURN_TIMEOUT","65")
     with contextmanager(database.__wrapped__)() as db, contextmanager(live.__wrapped__)(db) as base:
         # The live fixture binds an ephemeral port. Give the agent its own actual MCP URL.

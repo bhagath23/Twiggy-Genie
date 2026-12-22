@@ -16,11 +16,11 @@ SSE event names are tool_started, tool_completed, cart_updated, message_delta, c
 | Variable | Default or setup |
 | --- | --- |
 | GENIE_PROVIDER | gemini, the implemented provider |
-| GENIE_MODEL | gemini-2.5-flash, configurable to a Gemini model with function calling |
+| GENIE_MODEL | gemini-3.1-flash-lite, configurable to a Gemini model with function calling |
 | GEMINI_API_KEY | Set privately in the server environment or ignored .env. GOOGLE_API_KEY is also accepted. |
 | GENIE_STATE_KEY | Required shared Fernet key. Generate once and persist across restarts and workers. |
 | GENIE_MCP_URL | http://127.0.0.1:8010/mcp. Remote endpoints require HTTPS. Only configure a trusted server. |
-| GENIE_MODEL_TIMEOUT / GENIE_MCP_TIMEOUT | 15 / 10 seconds |
+| GENIE_MODEL_TIMEOUT / GENIE_MCP_TIMEOUT | 8 / 10 seconds |
 | GENIE_TURN_TIMEOUT / GENIE_TOOL_LIMIT | 45 seconds / 10 commerce calls |
 
 The Gemini adapter uses the generateContent API with a forced record_intent function declaration. Its arguments describe an action, a target and structured food preferences. The provider receives user text and food filters only. The application sends the user's bearer directly to the configured MCP endpoint. Credentials are never included in model instructions or tool schemas.
@@ -46,3 +46,21 @@ Only redacted public events are stored. The final confirmation event is emitted 
 ## Verification boundary
 
 Deterministic integration tests substitute only the model extractor in the agent workflow. They use the official MCP client, a real HTTP MCP server and a disposable PostgreSQL database. The separate live Gemini test runs when a supported API key is available. No model quality score is inferred from mocked classifications.
+
+## Phase 6D provider reliability
+
+Gemini remains primary. Set GENIE_FALLBACK_PROVIDER=groq, GROQ_API_KEY and optionally GENIE_GROQ_MODEL to enable Groq. The default fallback model is llama-3.3-70b-versatile. Leave GENIE_FALLBACK_PROVIDER blank to send intent data only to Gemini. Enabling fallback allows the configured Groq service to receive the same message and structured food context on eligible failures.
+
+The intent adapter validates the provider function name, action, target and allowlisted catalogue filters before LangGraph routes the result. Both providers receive only the record_intent declaration. Neither receives bearer or checkout capabilities. The retries and fallback end before commerce tool execution. The existing deterministic confirmation path bypasses the model, and uncertain mutations still use cart/order reconciliation.
+
+GENIE_MODEL_TIMEOUT defaults to 8 seconds per attempt. GENIE_PROVIDER_BUDGET defaults to 24 seconds across all attempts and backoff. GENIE_PROVIDER_RETRIES defaults to 1 and is capped at 2. Network errors, timeouts, 429 and 5xx can retry with bounded exponential backoff. Retry-After delays above two seconds skip immediate retry and open the circuit. Malformed output, unavailable models and open or unconfigured providers may fall back directly. Credential and ordinary request rejections stop the turn, so configuration errors remain visible.
+
+The circuit is local to the worker and provider/model. GENIE_CIRCUIT_THRESHOLD defaults to 3 tracked failures and GENIE_CIRCUIT_COOLDOWN defaults to 30 seconds. After cooldown, one probe is admitted. The breaker state resets when the worker restarts. Persisted model metrics include the provider, model, outcome category, HTTP status where available, attempt duration, retry hint and reported usage. Requests, raw errors and credentials are omitted. The client still receives the existing AGENT_UNAVAILABLE error when no intent can be obtained.
+
+Previous live checks observed model HTTP 404 and read timeouts. Older generic failure records cannot identify each historical cause. During this phase Gemini passed live; Groq was tested with mocked HTTP responses because GROQ_API_KEY was absent. To verify a configured Groq credential, run:
+
+```powershell
+.\.venv\Scripts\python -m pytest backend/tests/test_providers.py::test_live_groq -q -rs
+```
+
+The representative live rerun sent intents 1, 2, 4, 6, 8 and 13 through real Gemini, MCP and disposable PostgreSQL. All six Gemini extractions succeeded on their first attempt. Five scorable intents passed, and intent 6 retained its dataset-blocked verdict. Mean end-to-end latency was 1.17 seconds. Observed usage was 2,099 input and 193 output tokens, estimated at $0.00081425 at standard Gemini 3.1 Flash-Lite rates. Actual billing is unavailable. See evals/provider-reliability.jsonl and its summary. [Gemini pricing](https://ai.google.dev/gemini-api/docs/pricing#gemini-3.1-flash-lite) · [Groq model and tool support](https://console.groq.com/docs/model/llama-3.3-70b-versatile)

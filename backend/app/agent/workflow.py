@@ -153,7 +153,11 @@ class Workflow:
         if self.pending and phrase in {"maybe","ok","okay","sure","possibly","not sure"}:
             return {"route":"end","message":"Should I place the order shown in the current preview?"}
         self.reset()
-        self.intent,self.usage = await provider.extract(self.text,self.memory)
+        try:
+            self.intent,self.usage = await provider.extract(self.text,self.memory)
+        except provider.ProviderUnavailable as exc:
+            self.usage = {"attempts":exc.attempts}
+            raise
         return {"route":"handle"}
 
     async def checkout(self, state: State) -> State:

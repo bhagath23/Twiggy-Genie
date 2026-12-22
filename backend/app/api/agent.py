@@ -152,7 +152,7 @@ async def chat(cid: UUID, body: Message, owner: Owner, credential: Credential, d
     if not body.text.strip() and not body.preview_id:
         raise HTTPException(422,"Provide text or a preview action")
     secret_like = re.search(r"(?<![\w-])[A-Za-z0-9_-]{43}(?![\w-])|AIza[A-Za-z0-9_-]{35}|postgres(?:ql)?(?:\+\w+)?://",body.text,re.I)
-    if secret_like or any(s and s in body.text for s in (token,os.getenv("GEMINI_API_KEY"),os.getenv("GOOGLE_API_KEY"),
+    if secret_like or any(s and s in body.text for s in (token,os.getenv("GEMINI_API_KEY"),os.getenv("GOOGLE_API_KEY"),os.getenv("GROQ_API_KEY"),
            os.getenv("DATABASE_URL"),os.getenv("POSTGRES_PASSWORD"),os.getenv("GENIE_STATE_KEY"))) or "bearer " in body.text.lower():
         raise HTTPException(422,"Remove credentials from the message")
     bind = db.get_bind()

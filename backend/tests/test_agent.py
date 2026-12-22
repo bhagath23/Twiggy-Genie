@@ -210,3 +210,33 @@ def test_dessert_uses_catalogue_cuisine():
     assert constraints({}, {"dish_name": "dessert"}, "a dessert under 150") == {
         "cuisine": "Desserts", "max_budget": 149, "excluded_allergens": [],
     }
+
+def test_provider_fallback_never_replays_checkout(chat, monkeypatch):
+    import httpx
+    from backend.tests.test_providers import groq
+    from backend.app.agent.provider import HTTPProvider, resolve
+
+    hits=[]
+    def fault(request):
+        hits.append(request.url.host)
+        if request.url.host.startswith("generative"):
+            return httpx.Response(429,headers={"Retry-After":"30"})
+        result=groq().json()
+        result["choices"][0]["message"]["tool_calls"][0]["function"]["arguments"]=json.dumps({
+            "action":"order","filters":{"restaurant_name":"Chaat Hub 1","dish_name":"Mysore Masala Dosa","quantity":1}})
+        return httpx.Response(200,json=result)
+
+    async def extract(text,memory):
+        async with httpx.AsyncClient(transport=httpx.MockTransport(fault)) as http:
+            return await resolve(http,[HTTPProvider("gemini","fallback-test","unit"),
+                                       HTTPProvider("groq","fallback-test","unit")], text,
+                                 timeout=1,budget=2,retries=1,threshold=3,cooldown=30)
+
+    monkeypatch.setattr(provider,"extract",extract)
+    r=chat.events("order dosa")
+    assert r["confirmation_required"][0]["total"]==343
+    assert [e["tool"] for e in r["tool_started"]].count("add_to_cart")==1
+    assert "order_placed" not in r
+    assert "order_placed" in chat.events("confirm")
+    assert "order_placed" not in chat.events("confirm")
+    assert hits==["generativelanguage.googleapis.com","api.groq.com"]

@@ -75,3 +75,7 @@ The evaluation runner boots disposable PostgreSQL and an isolated Uvicorn proces
 ## Phase 6B
 
 A per-worker admission limit caps concurrent Genie coordination connections while PostgreSQL advisory locks continue to serialize each user across workers. SQLAlchemy pool checkout and database statement and lock waits are bounded. Overloaded HTTP requests can return retryable 503. See [performance and reliability](docs/performance.md).
+
+## Phase 6D
+
+A provider-neutral intent adapter keeps Gemini primary and supports opt-in Groq fallback. Attempt timeouts, backoff, a total budget and per-worker circuit breakers surround only structured extraction. LangGraph still validates constraints and owns the checkout transition. See [provider policy and verification](docs/agent.md#phase-6d-provider-reliability).

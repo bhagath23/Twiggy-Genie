@@ -1,0 +1,20 @@
+{
+  "category_mismatch_ids": [],
+  "intents": 6,
+  "outcomes": {
+    "pass": 5,
+    "dataset_blocked": 1
+  },
+  "scorable_success_rate": 1.0,
+  "violations": {},
+  "attempts": 6,
+  "mean_tool_calls": 2.3333333333333335,
+  "mean_latency_ms": 1169.1666666666667,
+  "attempts_with_usage": 6,
+  "input_tokens": 2099,
+  "output_tokens_including_thinking": 193,
+  "provider_outcomes": {
+    "gemini:ok": 6
+  },
+  "reported_usage_standard_usd": 0.00081425
+}

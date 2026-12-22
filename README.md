@@ -76,3 +76,7 @@ Use --ids 2 8 to select cases. Resume with the same output path and model. Use a
 ## Phase 6B — load and reliability
 
 Run `python -m evals.load` to test 10, 25 and 50 concurrent users against disposable PostgreSQL. The default workload makes no Gemini calls. See [performance results and reproduction](docs/performance.md) for the measured limits and opt-in live provider command.
+
+## Phase 6D — provider reliability
+
+Gemini is primary. To enable Groq fallback, configure GENIE_FALLBACK_PROVIDER=groq and GROQ_API_KEY on the backend. See [provider settings, failure policy and smoke tests](docs/agent.md#phase-6d-provider-reliability).
