@@ -67,3 +67,7 @@ The authenticated SSE API persists conversations and turns in PostgreSQL. A per-
 React, TypeScript, Tailwind CSS and Vite provide the browser client. It uses REST for authentication, profiles, cart summaries and order history. Chat posts a new request UUID and consumes the authenticated SSE response incrementally. Tool activity is collapsible. The client renders backend data as text and reads persisted turns and cart state after the stream completes. Stopping a stream cancels the browser reader; the server may finish the accepted turn. The client polls running history and never retries a mutation automatically.
 
 The bearer is scoped to browser sessionStorage and removed on logout or expiry. Authenticated previews and separate budget approvals submit the public preview binding to the agent. Private confirmation capabilities remain on the server. Order status is refreshed from the simulator on the Orders screen. The FastAPI CORS allowlist uses exact configured origins; the MCP transport retains its own host and origin checks. VITE_API_URL is public build-time configuration.
+
+## Phase 6A
+
+The evaluation runner boots disposable PostgreSQL and an isolated Uvicorn process, seeds the catalog and calls the authenticated evaluation and conversation endpoints. Genie then uses the official MCP SDK against that same process over real HTTP. The runner checks committed cart and order rows and appends one evidence record per intent. Provider calls stay live. Evaluation state and test credentials remain isolated from development.

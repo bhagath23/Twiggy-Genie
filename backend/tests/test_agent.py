@@ -194,3 +194,16 @@ def test_preview_binding_and_secret_input(chat):
     r = chat.events(preview_id=str(uuid4()))
     assert "order_placed" not in r and "tool_started" not in r
     assert chat.send("Bearer "+chat.headers["Authorization"].split()[1]).status_code==422
+
+def test_explicit_meal_request_stages_preview():
+    from backend.app.agent.workflow import ordering_action
+
+    assert ordering_action("discover", "get me a light jain lunch") == "order"
+    assert ordering_action("discover", "Find a light Jain lunch") == "discover"
+
+def test_dessert_uses_catalogue_cuisine():
+    from backend.app.agent.workflow import constraints
+
+    assert constraints({}, {"dish_name": "dessert"}, "a dessert under 150") == {
+        "cuisine": "Desserts", "max_budget": 149, "excluded_allergens": [],
+    }

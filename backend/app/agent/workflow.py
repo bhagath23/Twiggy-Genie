@@ -35,6 +35,13 @@ def constraints(previous: dict, parsed: dict, text: str) -> dict:
     if parsed.keys()-allowed:
         raise ValueError("unsupported filter")
     incoming = parsed.copy()
+    # Desserts is a catalogue cuisine. A generic request is not a literal dish name.
+    dessert = re.search(r"\bdesserts?\b", text, re.I)
+    if dessert and str(incoming.get("dish_name","")).casefold() in {"","dessert","desserts"}:
+        incoming.pop("dish_name",None)
+        if previous.get("dish_name","").casefold() in {"dessert","desserts"}:
+            merged.pop("dish_name",None)
+        incoming.setdefault("cuisine","Desserts")
     budget = re.search(r"(under|below|up to|budget(?: of)?|at most|within)\s*(?:₹|rs\.?|inr)?\s*([\d,]+)\b(?!\s*(?:minutes?|mins?))",text,re.I)
     if budget:
         incoming["max_budget"] = int(budget[2].replace(",","")) - int(budget[1].lower() in {"under","below"})
@@ -61,6 +68,13 @@ def constraints(previous: dict, parsed: dict, text: str) -> dict:
     if fields.get("quantity",1)>99:
         raise ValueError("invalid quantity")
     return fields
+
+
+def ordering_action(action: str, text: str) -> str:
+    """Explicit requests to fetch a meal stage a preview even if classified as discovery."""
+    if action == "discover" and re.match(r"^\s*(?:please\s+)?(?:get me|order|bring me)\b", text, re.I):
+        return "order"
+    return action
 
 
 class Workflow:
@@ -170,7 +184,7 @@ class Workflow:
         return {"message":f"I checked the current state after an interrupted turn. Cart items: {json.dumps(cart['items'],ensure_ascii=False)}. Total ₹{cart['total']}. Recent orders: {json.dumps(orders['orders'][:3])}. Please review before continuing."}
 
     async def handle(self, state: State) -> State:
-        action = self.intent.action
+        action = ordering_action(self.intent.action, self.text)
         if action=="unrelated":
             return {"message":"I can help with food discovery, your cart and simulated orders."}
         if action=="ambiguous":
@@ -257,8 +271,3 @@ class Workflow:
         for name in ("checkout","handle","reconcile"):
             graph.add_edge(name,END)
         return (await graph.compile().ainvoke({},{"recursion_limit":5}))["message"]
-
-
-
-
-

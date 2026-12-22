@@ -61,3 +61,14 @@ Open http://127.0.0.1:5185 and create an account. Review your city, diet, allerg
 The frontend can be built for Vercel using frontend as its root, npm run build as its build command and dist as its output directory. Set VITE_API_URL to the public HTTPS API base **including /api**, and set WEB_ALLOWED_ORIGINS on the backend to the exact frontend origin. Separate multiple origins with commas. Restart the backend after changing origins and rebuild after changing VITE_API_URL. Keep all private credentials on the backend.
 
 Run npm run build for TypeScript and production bundling. With Chrome installed, the frontend and backend running, and Gemini available, npm run test:ui exercises registration, ordering, multi-turn edits and tracking through the UI. This creates a dedicated account and simulated orders in the configured local database.
+
+## Phase 6A — live evaluation
+
+With Docker, the official private dataset and a working Gemini key and model in .env, run from the repository root:
+
+```powershell
+.\.venv\Scripts\python -m evals.run --output evals/local.jsonl
+.\.venv\Scripts\python -m evals.report evals/local.jsonl
+```
+
+Use --ids 2 8 to select cases. Resume with the same output path and model. Use a new output path for a new comparison. See [evaluation method and evidence](evals/README.md).
