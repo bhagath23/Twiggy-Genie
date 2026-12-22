@@ -49,7 +49,7 @@ Deterministic integration tests substitute only the model extractor in the agent
 
 ## Phase 6D provider reliability
 
-Gemini remains primary. Set GENIE_FALLBACK_PROVIDER=groq, GROQ_API_KEY and optionally GENIE_GROQ_MODEL to enable Groq. The default fallback model is llama-3.3-70b-versatile. Leave GENIE_FALLBACK_PROVIDER blank to send intent data only to Gemini. Enabling fallback allows the configured Groq service to receive the same message and structured food context on eligible failures.
+Gemini remains primary. Set GENIE_FALLBACK_PROVIDER=groq, GROQ_API_KEY and optionally GENIE_GROQ_MODEL to enable Groq. The default fallback model is openai/gpt-oss-20b. Leave GENIE_FALLBACK_PROVIDER blank to send intent data only to Gemini. Enabling fallback allows the configured Groq service to receive the same message and structured food context on eligible failures.
 
 The intent adapter validates the provider function name, action, target and allowlisted catalogue filters before LangGraph routes the result. Both providers receive only the record_intent declaration. Neither receives bearer or checkout capabilities. The retries and fallback end before commerce tool execution. The existing deterministic confirmation path bypasses the model, and uncertain mutations still use cart/order reconciliation.
 
@@ -63,4 +63,4 @@ Previous live checks observed model HTTP 404 and read timeouts. Older generic fa
 .\.venv\Scripts\python -m pytest backend/tests/test_providers.py::test_live_groq -q -rs
 ```
 
-The representative live rerun sent intents 1, 2, 4, 6, 8 and 13 through real Gemini, MCP and disposable PostgreSQL. All six Gemini extractions succeeded on their first attempt. Five scorable intents passed, and intent 6 retained its dataset-blocked verdict. Mean end-to-end latency was 1.17 seconds. Observed usage was 2,099 input and 193 output tokens, estimated at $0.00081425 at standard Gemini 3.1 Flash-Lite rates. Actual billing is unavailable. See evals/provider-reliability.jsonl and its summary. [Gemini pricing](https://ai.google.dev/gemini-api/docs/pricing#gemini-3.1-flash-lite) · [Groq model and tool support](https://console.groq.com/docs/model/llama-3.3-70b-versatile)
+The representative live rerun sent intents 1, 2, 4, 6, 8 and 13 through real Gemini, MCP and disposable PostgreSQL. All six Gemini extractions succeeded on their first attempt. Five scorable intents passed, and intent 6 retained its dataset-blocked verdict. Mean end-to-end latency was 1.17 seconds. Observed usage was 2,099 input and 193 output tokens, estimated at $0.00081425 at standard Gemini 3.1 Flash-Lite rates. Actual billing is unavailable. See evals/provider-reliability.jsonl and its summary. [Gemini pricing](https://ai.google.dev/gemini-api/docs/pricing#gemini-3.1-flash-lite) · [Groq model and tool support](https://console.groq.com/docs/model/openai/gpt-oss-20b)

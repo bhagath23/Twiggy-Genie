@@ -237,7 +237,7 @@ async def extract(text: str, memory: dict) -> tuple[Intent, dict]:
                            os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY",""))
     providers: list[IntentProvider] = [primary]
     if os.getenv("GENIE_FALLBACK_PROVIDER") == "groq":
-        providers.append(HTTPProvider("groq", os.getenv("GENIE_GROQ_MODEL","llama-3.3-70b-versatile"),
+        providers.append(HTTPProvider("groq", os.getenv("GENIE_GROQ_MODEL","openai/gpt-oss-20b"),
                                       os.getenv("GROQ_API_KEY","")))
     timeout = min(30.0, max(.1, float(os.getenv("GENIE_MODEL_TIMEOUT","8"))))
     budget = min(40.0, max(.1, float(os.getenv("GENIE_PROVIDER_BUDGET","24"))))
@@ -249,4 +249,3 @@ async def extract(text: str, memory: dict) -> tuple[Intent, dict]:
                              retries=min(2,max(0,int(os.getenv("GENIE_PROVIDER_RETRIES","1")))),
                              threshold=min(20,max(1,int(os.getenv("GENIE_CIRCUIT_THRESHOLD","3")))),
                              cooldown=min(300,max(1,float(os.getenv("GENIE_CIRCUIT_COOLDOWN","30")))))
-

@@ -80,3 +80,7 @@ Run `python -m evals.load` to test 10, 25 and 50 concurrent users against dispos
 ## Phase 6D — provider reliability
 
 Gemini is primary. To enable Groq fallback, configure GENIE_FALLBACK_PROVIDER=groq and GROQ_API_KEY on the backend. See [provider settings, failure policy and smoke tests](docs/agent.md#phase-6d-provider-reliability).
+
+## Phase 7A — deployment readiness
+
+See the [production deployment runbook](docs/deployment.md) for Vercel, Render or Railway, TLS-enabled PostgreSQL, persistent secrets, migrations and private seeding. No cloud deployment is included.

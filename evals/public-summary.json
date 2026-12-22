@@ -1,0 +1,74 @@
+{
+  "baseline": {
+    "intents": 40,
+    "scorable_success_rate": 0.8108108108108109,
+    "attempts": 47,
+    "mean_tool_calls": 1.0212765957446808,
+    "mean_latency_ms": 9611.468085106382,
+    "attempts_with_usage": 39,
+    "input_tokens": 13559,
+    "output_tokens_including_thinking": 1261,
+    "reported_usage_standard_usd": 0.00528125,
+    "outcomes": {
+      "pass": 30,
+      "fail": 7,
+      "dataset_blocked": 2,
+      "provider_error": 1
+    },
+    "observed_constraint_violations": 0
+  },
+  "first_comparison": {
+    "intents": 40,
+    "scorable_success_rate": 0.8285714285714286,
+    "attempts": 58,
+    "mean_tool_calls": 0.7931034482758621,
+    "mean_latency_ms": 10680.793103448275,
+    "attempts_with_usage": 37,
+    "input_tokens": 12860,
+    "output_tokens_including_thinking": 1169,
+    "reported_usage_standard_usd": 0.0049685,
+    "outcomes": {
+      "pass": 29,
+      "fail": 6,
+      "dataset_blocked": 2,
+      "provider_error": 3
+    },
+    "observed_constraint_violations": 0
+  },
+  "targeted_reruns": {
+    "intents": 7,
+    "scorable_success_rate": 0.42857142857142855,
+    "attempts": 16,
+    "mean_tool_calls": 0.625,
+    "mean_latency_ms": 8087.875,
+    "attempts_with_usage": 7,
+    "input_tokens": 2440,
+    "output_tokens_including_thinking": 236,
+    "reported_usage_standard_usd": 0.000964,
+    "outcomes": {
+      "pass": 3,
+      "fail": 4,
+      "dataset_blocked": 0,
+      "provider_error": 0
+    },
+    "observed_constraint_violations": 0
+  },
+  "provider_smoke": {
+    "intents": 6,
+    "scorable_success_rate": 1.0,
+    "attempts": 6,
+    "mean_tool_calls": 2.3333333333333335,
+    "mean_latency_ms": 1169.1666666666667,
+    "attempts_with_usage": 6,
+    "input_tokens": 2099,
+    "output_tokens_including_thinking": 193,
+    "reported_usage_standard_usd": 0.00081425,
+    "outcomes": {
+      "pass": 5,
+      "fail": 0,
+      "dataset_blocked": 1,
+      "provider_error": 0
+    },
+    "observed_constraint_violations": 0
+  }
+}

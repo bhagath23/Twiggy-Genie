@@ -79,3 +79,7 @@ A per-worker admission limit caps concurrent Genie coordination connections whil
 ## Phase 6D
 
 A provider-neutral intent adapter keeps Gemini primary and supports opt-in Groq fallback. Attempt timeouts, backoff, a total budget and per-worker circuit breakers surround only structured extraction. LangGraph still validates constraints and owns the checkout transition. See [provider policy and verification](docs/agent.md#phase-6d-provider-reliability).
+
+## Phase 7A
+
+The static Vercel frontend calls the HTTPS backend directly for SSE. Render or Railway terminates TLS and forwards to the non-root Docker service. Public SDK clients connect to /mcp over HTTPS, and Genie uses the same MCP route over loopback by default. Managed PostgreSQL holds all persistent data. A serialized pre-deploy migration advances the schema, while private seeding is an explicit operator action. /health reports liveness and /ready checks the migrated database. See the [deployment runbook](docs/deployment.md).

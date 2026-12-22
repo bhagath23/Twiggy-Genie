@@ -114,7 +114,7 @@ def test_live_groq(monkeypatch):
     async def run():
         async with httpx.AsyncClient(timeout=15,trust_env=False) as client:
             try:
-                intent, _ = await p.HTTPProvider("groq",os.getenv("GENIE_GROQ_MODEL","llama-3.3-70b-versatile"),
+                intent, _ = await p.HTTPProvider("groq",os.getenv("GENIE_GROQ_MODEL","openai/gpt-oss-20b"),
                                                 key).generate(client,'{"request":"Find a vegetarian dosa"}')
             except (p.ProviderError,httpx.HTTPError) as exc:
                 pytest.fail(f"Groq smoke failed: {getattr(exc,'code',type(exc).__name__)}")

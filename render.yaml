@@ -1,0 +1,39 @@
+services:
+  - type: web
+    name: twiggy-genie-api
+    runtime: docker
+    plan: starter
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /ready
+    preDeployCommand: python -m scripts.migrate
+    autoDeployTrigger: "off"
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: GENIE_STATE_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: WEB_ALLOWED_ORIGINS
+        sync: false
+      - key: TWIGGY_ENV
+        value: production
+      - key: DB_SSLMODE
+        value: require
+      - key: GENIE_PROVIDER
+        value: gemini
+      - key: GENIE_MODEL
+        value: gemini-3.1-flash-lite
+      - key: GENIE_FALLBACK_PROVIDER
+        value: groq
+      - key: GENIE_GROQ_MODEL
+        value: openai/gpt-oss-20b
+      - key: GENIE_MAX_ACTIVE_TURNS
+        value: "8"
+      - key: DB_POOL_SIZE
+        value: "5"
+      - key: DB_MAX_OVERFLOW
+        value: "3"

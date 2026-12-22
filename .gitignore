@@ -33,3 +33,6 @@ pgdata/
 /1797832421911-twiggy_genie_v1.zip
 frontend/test-results/
 frontend/playwright-report/
+
+# Local Codex configuration
+/.codex/

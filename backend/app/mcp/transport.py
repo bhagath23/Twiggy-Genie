@@ -19,6 +19,7 @@ from starlette.types import Receive, Scope, Send
 from backend.app.agent.transport import mcp_tls_context
 from backend.app.auth.security import token_owner
 from backend.app.db.session import engine
+from backend.app.core.deployment import production_setup
 from backend.app.mcp.tools import server
 
 
@@ -29,6 +30,7 @@ def allowlist(key: str, default: str) -> list[str]:
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     load_dotenv(Path(__file__).resolve().parents[3] / ".env")
+    production_setup()
     # SDK debug traces can serialize tool arguments and results.
     logging.getLogger("mcp").setLevel(logging.WARNING)
     settings = TransportSecuritySettings(

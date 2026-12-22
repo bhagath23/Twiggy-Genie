@@ -15,6 +15,8 @@ from backend.app.api.accounts import router
 from backend.app.api.catalogue import router as catalogue_router
 from backend.app.services.catalogue import UnknownRestaurant
 
+from backend.app.auth.security import DB
+from backend.app.db.readiness import schema_ready
 from backend.app.mcp.transport import AuthenticatedMCP, lifespan
 
 app = FastAPI(title="Twiggy Genie", redoc_url=None, lifespan=lifespan)
@@ -64,3 +66,10 @@ def root() -> dict[str, str]:
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
+
+@app.get("/ready")
+def ready(db: DB) -> JSONResponse:
+    available = schema_ready(db)
+    return JSONResponse(status_code=200 if available else 503,
+                        content={"status":"ready" if available else "unavailable"},
+                        headers={"Cache-Control":"no-store"})
