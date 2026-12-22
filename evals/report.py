@@ -7,6 +7,10 @@ import sys
 
 from scripts.validate_dataset import DATA
 
+STANDARD_RATES = {
+    ("gemini","gemini-3.1-flash-lite"):(.25,1.50),
+    ("groq","openai/gpt-oss-20b"):(.17,.36),
+}
 
 def summarize(path: Path) -> dict:
     rows=[json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
@@ -31,10 +35,12 @@ def summarize(path: Path) -> dict:
             elif metrics:
                 model_attempts.append({"provider":"gemini","model":row["model"],"outcome":"ok","usage":metrics})
     usage=[a["usage"] for a in model_attempts if a.get("usage")]
-    gemini_usage=[a["usage"] for a in model_attempts
-                  if a.get("usage") and a["provider"]=="gemini" and a["model"]=="gemini-3.1-flash-lite"]
-    gemini_input=sum(u.get("promptTokenCount",0) for u in gemini_usage)
-    gemini_output=sum(u.get("candidatesTokenCount",0)+u.get("thoughtsTokenCount",0) for u in gemini_usage)
+    priced_values = []
+    for attempt in model_attempts:
+        rate = STANDARD_RATES.get((attempt["provider"],attempt.get("model")))
+        if rate and (u := attempt.get("usage")):
+            priced_values.append((u.get("promptTokenCount",0) * rate[0] +
+                                  (u.get("candidatesTokenCount",0)+u.get("thoughtsTokenCount",0))*rate[1])/1_000_000)
     inp=sum(u.get("promptTokenCount",0) for u in usage)
     out=sum(u.get("candidatesTokenCount",0)+u.get("thoughtsTokenCount",0) for u in usage)
     scorable=counts["pass"]+counts["fail"]
@@ -44,8 +50,8 @@ def summarize(path: Path) -> dict:
                 mean_latency_ms=mean(a["elapsed_ms"] for a in attempts),
                 attempts_with_usage=len(usage),input_tokens=inp,output_tokens_including_thinking=out,
                 provider_outcomes=dict(Counter(a["provider"]+":"+a["outcome"] for a in model_attempts)),
-                reported_usage_standard_usd=round((gemini_input*.25+gemini_output*1.50)/1_000_000,8)
-                    if usage and len(gemini_usage)==len(usage) else None)
+                reported_usage_standard_usd=round(sum(priced_values),8)
+                    if usage and len(priced_values)==len(usage) else None)
 
 
 if __name__=="__main__":

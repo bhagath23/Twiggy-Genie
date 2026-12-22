@@ -10,6 +10,14 @@ from sqlalchemy.engine import URL, make_url
 from sqlalchemy.orm import Session
 
 
+def direct_neon_url(url: URL) -> URL:
+    """Use Neon direct sessions for startup options and advisory locks."""
+    endpoint, dot, domain = (url.host or "").partition(".")
+    if endpoint.endswith("-pooler") and domain.lower().endswith(".neon.tech"):
+        return url.set(host=endpoint.removesuffix("-pooler") + dot + domain)
+    return url
+
+
 @lru_cache
 def engine() -> Engine:
     load_dotenv(Path(__file__).resolve().parents[3] / ".env")
@@ -18,7 +26,7 @@ def engine() -> Engine:
         password=os.environ["POSTGRES_PASSWORD"], database=os.environ["POSTGRES_DB"],
         host=os.getenv("POSTGRES_HOST", "127.0.0.1"), port=int(os.getenv("POSTGRES_PORT", "15432")),
     )
-    url = make_url(url)
+    url = direct_neon_url(make_url(url))
     if url.drivername in {"postgres", "postgresql"}:
         url = url.set(drivername="postgresql+psycopg")
     if url.drivername != "postgresql+psycopg":

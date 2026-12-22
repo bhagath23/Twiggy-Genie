@@ -36,3 +36,6 @@ frontend/playwright-report/
 
 # Local Codex configuration
 /.codex/
+
+# Local case-level evaluation evidence
+/evals/private/

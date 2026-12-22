@@ -240,3 +240,94 @@ def test_provider_fallback_never_replays_checkout(chat, monkeypatch):
     assert "order_placed" in chat.events("confirm")
     assert "order_placed" not in chat.events("confirm")
     assert hits==["generativelanguage.googleapis.com","api.groq.com"]
+
+def test_search_ranking_and_grounded_quantity(chat,monkeypatch):
+    async def extract(text,memory):
+        if text == "cheapest dosa":
+            return provider.Intent(action="discover",filters={"dish_name":"dosa"}),{}
+        raise AssertionError("Grounded quantity and approval should not call a model")
+    monkeypatch.setattr(provider,"extract",extract)
+    offered = chat.events("cheapest dosa")["recommendation"][0]
+    expected = chat.client.get("/api/restaurants",headers=chat.headers,
+                               params={"dish_name":"dosa","sort":"price","limit":1}).raise_for_status().json()
+    preview = chat.events("add that")["confirmation_required"][0]
+    assert preview["items"][0]["dish_id"] == offered["dish_id"]
+    assert preview["items"][0]["unit_price"] == expected["restaurants"][0]["dishes"][0]["price"]
+    assert chat.events("order it")["confirmation_required"][0]["items"] == preview["items"]
+    # The cheapest option is within the evaluation profile's budget at two portions.
+    two = chat.events("make it two")["confirmation_required"][0]
+    assert two["items"][0]["quantity"] == 2 and two["total"] == 2*preview["total"]
+    bad = chat.events("make it 2.5")
+    assert "whole-number quantity" in bad["message_delta"][0]["text"]
+    assert not bad.get("cart_updated") and not bad.get("order_placed")
+    cart = chat.client.get("/api/cart",headers=chat.headers).raise_for_status().json()
+    assert cart["items"][0]["quantity"] == 2
+    assert not chat.client.get("/api/orders",headers=chat.headers).json()
+    # An invalid edit invalidates the old confirmation. Preview explicitly again.
+    assert "order_placed" not in chat.events("yes")
+    assert chat.events("preview my cart")["confirmation_required"][0]["total"] == two["total"]
+    assert "order_placed" in chat.events("confirm")
+    assert "order_placed" not in chat.events("confirm")
+    assert len(chat.client.get("/api/orders",headers=chat.headers).json()) == 1
+
+
+def test_search_variants_constraints_and_fresh_context(chat,live,monkeypatch):
+    token = issue(live)
+    chat.headers = {"Authorization":"Bearer "+token}
+    chat.cid = chat.client.post("/api/conversations",headers=chat.headers).json()["id"]
+    async def extract(text,memory):
+        if text.startswith("Find"):
+            return provider.Intent(action="discover",filters={"dish_name":"dosas","restaurant_name":"Chaat Hub 1"}),{}
+        if text.startswith("Desserts"):
+            return provider.Intent(action="ambiguous",filters={"dish_name":"desserts"}),{}
+        return provider.Intent(action="ambiguous",filters={"dish_name":"food","max_budget":30}),{}
+    monkeypatch.setattr(provider,"extract",extract)
+    first = chat.events("Find dosas at Chaat Hub 1")
+    assert first["recommendation"]
+    second = chat.events("Desserts under ₹200")
+    assert second["recommendation"][0]["restaurant_id"] != first["recommendation"][0]["restaurant_id"]
+    eta = chat.events("Food delivered within 30 minutes")
+    assert eta["recommendation"][0]["eta_minutes"] <= 30
+    hungry = chat.events("I'm hungry")
+    assert "budget" in hungry["message_delta"][0]["text"] and not hungry.get("tool_started")
+    # MCP's shared search also canonicalizes spellings and still applies profile diet.
+    endpoint = "/api/restaurants"
+    query = {"dish_name":"chicken biriyani","city":"Mumbai"}
+    assert not chat.client.get(endpoint,params=query,headers=chat.headers).json()["restaurants"]
+    chat.client.patch("/api/profile",headers=chat.headers,json={"diet":"nonveg"}).raise_for_status()
+    result = chat.client.get(endpoint,params=query,headers=chat.headers).raise_for_status().json()
+    assert result["restaurants"]
+    assert all("biryani" in d["name"].lower() and d["veg_type"]=="nonveg"
+               for r in result["restaurants"] for d in r["dishes"])
+
+
+@pytest.mark.parametrize("count", [0,-1,100,1.5])
+def test_invalid_model_quantity_is_not_reported_as_provider_outage(chat,monkeypatch,count):
+    async def extract(text,memory):
+        return provider.Intent(action="order",filters={"dish_name":"dosa","quantity":count}),{}
+    monkeypatch.setattr(provider,"extract",extract)
+    response = chat.events(f"Order {count} dosas")
+    assert response["error"][0]["detail"] == "INVALID_QUANTITY"
+    assert not response.get("tool_started")
+
+
+def test_saved_offer_is_rechecked_after_profile_change(chat,monkeypatch):
+    async def extract(text,memory):
+        return provider.Intent(action="discover",filters={"dish_name":"Mysore Masala Dosa",
+                                                          "restaurant_name":"Chaat Hub 1"}),{}
+    monkeypatch.setattr(provider,"extract",extract)
+    offered = chat.events("Find a Mysore Masala Dosa at Chaat Hub 1")["recommendation"][0]
+    assert offered["dish_id"]=="D0001"
+    chat.client.patch("/api/profile",headers=chat.headers,json={"diet":"jain"}).raise_for_status()
+    result = chat.events("add that")
+    assert "no longer fits" in result["message_delta"][0]["text"]
+    assert not result.get("confirmation_required") and not result.get("cart_updated")
+    assert not chat.client.get("/api/orders",headers=chat.headers).json()
+
+
+def test_named_portions_preview_only_without_discovery_cues():
+    from backend.app.agent.workflow import ordering_action
+
+    assert ordering_action("discover", "Butter dosa for three", named_servings=True)=="order"
+    assert ordering_action("discover", "Find butter dosa for three", named_servings=True)=="discover"
+    assert ordering_action("discover", "Butter dosa for three?", named_servings=True)=="discover"

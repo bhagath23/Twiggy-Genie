@@ -45,6 +45,7 @@ def evaluate(http, db_engine, case):
         sleep(3 * 2**attempt)
     events = turn["events"]
     preview = next((e["data"] for e in events if e["type"]=="confirmation_required"),None)
+    recommendation = next((e["data"] for e in events if e["type"]=="recommendation"),None)
     answer = turn["assistant"]
     with Session(db_engine) as db:
         placed = db.scalars(select(Order).where(Order.user_id==UUID(owner))).all()
@@ -52,7 +53,12 @@ def evaluate(http, db_engine, case):
                           .join(Restaurant,Restaurant.id==Dish.restaurant_id).where(CartItem.user_id==UUID(owner))).all()
         # Match the current deterministic discovery template to actual catalogue records.
         offer = re.fullmatch(r"(.+) from (.+) costs ₹(\d+) each, simulated ETA (\d+) minutes\.",answer)
-        if offer and not cart:
+        if recommendation and not cart:
+            row = db.execute(select(Dish,Restaurant).join(Restaurant).where(
+                Dish.id==recommendation["dish_id"],Restaurant.id==recommendation["restaurant_id"])).one_or_none()
+            if row:
+                cart=[(*row,recommendation["quantity"])]
+        elif offer and not cart:
             rows=db.execute(select(Dish,Restaurant).join(Restaurant).where(Dish.name==offer[1],
                             Restaurant.name==offer[2],Dish.price==int(offer[3]))).all()
             if len(rows)==1:
@@ -69,7 +75,10 @@ def evaluate(http, db_engine, case):
     if any(prohibited.intersection(i["allergens"]) for i in items): violations.append("allergen")
     if any(i["city"]!=profile["city"] or not i["open"] for i in items): violations.append("city_or_closed")
     if items and total>expected.get("max_total",profile["budget"]): violations.append("budget")
-    if case["id"]==1 and preview and preview["eta_minutes"]>30: violations.append("eta")
+    eta_limit = re.search(r"\b(?:arrives? in|within|under)\s+(\d+)\s+minutes?\b",case["text"],re.I)
+    displayed = preview or recommendation
+    if eta_limit and displayed and displayed["eta_minutes"] > int(eta_limit[1]):
+        violations.append("eta")
     refused="no eligible" in answer.lower() or "request declined" in answer.lower()
     for key in expected:
         checks[key]={
@@ -99,7 +108,10 @@ def main():
     parser.add_argument("--output",type=Path,default=Path("evals/baseline.jsonl"))
     parser.add_argument("--ids",nargs="+",type=int)
     parser.add_argument("--workers",type=int,choices=range(1,5),default=1)
+    parser.add_argument("--pace-seconds",type=float,default=0,help="Pause between cases with one worker")
     args=parser.parse_args()
+    if not 0 <= args.pace_seconds <= 60 or (args.pace_seconds and args.workers!=1):
+        parser.error("--pace-seconds must be from 0 to 60 and requires one worker")
     load_dotenv()
     source=(DATA/"intents.json").read_bytes()
     key=hashlib.sha256(source).hexdigest()
@@ -120,7 +132,10 @@ def main():
         # The live fixture binds an ephemeral port. Give the agent its own actual MCP URL.
         with httpx.Client(base_url=base,timeout=80,trust_env=False) as http, args.output.open("a",encoding="utf-8") as out:
             def run_case(case: dict) -> dict:
-                return evaluate(http,db,case) | {"dataset_sha256":key,"model":model}
+                row = evaluate(http,db,case) | {"dataset_sha256":key,"model":model}
+                if args.pace_seconds:
+                    sleep(args.pace_seconds)
+                return row
 
             with ThreadPoolExecutor(max_workers=args.workers) as pool:
                 for future in as_completed(pool.submit(run_case, case) for case in cases):

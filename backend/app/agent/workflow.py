@@ -12,11 +12,19 @@ from mcp import ClientSession
 from backend.app.agent import provider
 from backend.app.guardrails.catalogue import normalize_allergens
 from backend.app.schemas.catalogue import Filters
+from backend.app.services.catalogue_terms import canonical_dish_name, dessert_category
 
 APPROVAL = {"yes","confirm","yes please","yes place the order","place the order","i confirm","i approve"}
 REJECT = {"no","no thanks","reject","don't order","do not order","cancel checkout"}
 EDIT = {"quantity","replace","remove"}
 MUTATIONS = {"add_to_cart","set_cart_quantity","remove_from_cart","replace_cart_item","place_order","cancel_order"}
+REFERENCE = re.compile(
+    r"(?:please )?(?:order|add|get|bring) (?:it|that|this|that one|this one)(?: to (?:my |the )?cart)?")
+COUNT_EDIT = re.compile(r"(?:please )?(?:make (?:it|that)|set (?:the )?quantity to|change (?:it|that) to) ([-+]?\d+(?:\.\d+)?|[a-z]+)")
+COUNTS = {word:i for i,word in enumerate(
+    ("zero","one","two","three","four","five","six","seven","eight","nine","ten"))}
+SELECTORS = {"dish_name","restaurant_name","cuisine","quantity","sort"}
+GENERIC_DISH = {"food","meal","meals","something","anything","lunch","dinner","breakfast","snack"}
 
 
 class State(TypedDict, total=False):
@@ -28,28 +36,45 @@ class Refused(Exception):
     pass
 
 
+def check_quantity(value: object) -> int:
+    if type(value) not in (int,float) or not 1 <= value <= 99 or value != int(value):
+        raise Refused("INVALID_QUANTITY")
+    return int(value)
+
+
 def constraints(previous: dict, parsed: dict, text: str) -> dict:
     merged = previous.copy()
     allowed = {"restaurant_name","dish_name","quantity","cuisine","max_budget","min_price","max_price",
-               "diet","excluded_allergens","min_spice","max_spice","max_eta"}
+               "diet","excluded_allergens","min_spice","max_spice","max_eta","sort"}
     if parsed.keys()-allowed:
         raise ValueError("unsupported filter")
     incoming = parsed.copy()
-    # Desserts is a catalogue cuisine. A generic request is not a literal dish name.
-    dessert = re.search(r"\bdesserts?\b", text, re.I)
-    if dessert and str(incoming.get("dish_name","")).casefold() in {"","dessert","desserts"}:
+    name = str(incoming.get("dish_name","")).casefold().strip()
+    if name in GENERIC_DISH:
         incoming.pop("dish_name",None)
-        if previous.get("dish_name","").casefold() in {"dessert","desserts"}:
+        name = ""
+    if dessert_category(name) or (not name and re.search(r"\b(?:desserts?|sweets)\b", text, re.I)):
+        incoming.pop("dish_name",None)
+        if dessert_category(previous.get("dish_name")):
             merged.pop("dish_name",None)
         incoming.setdefault("cuisine","Desserts")
-    budget = re.search(r"(under|below|up to|budget(?: of)?|at most|within)\s*(?:₹|rs\.?|inr)?\s*([\d,]+)\b(?!\s*(?:minutes?|mins?))",text,re.I)
+    if "quantity" in incoming:
+        incoming["quantity"] = check_quantity(incoming["quantity"])
+    if re.search(r"\b(?:cheapest|lowest[ -](?:priced|price)|least expensive)\b",text,re.I):
+        incoming["sort"] = "price"
+    elif re.search(r"\b(?:fastest|quickest|soonest)\b",text,re.I):
+        incoming["sort"] = "eta"
+    elif re.search(r"\b(?:top|highest|best)[ -]rated\b",text,re.I):
+        incoming["sort"] = "rating"
+    budget = re.search(r"\b(under|below|up to|budget(?: of)?|at most|within)\s*(?:₹|rs\.?|inr)?\s*(\d[\d,]*)\b(?![\d,.]|\s*(?:minutes?|mins?|hours?)\b)",text,re.I)
     if budget:
         incoming["max_budget"] = int(budget[2].replace(",","")) - int(budget[1].lower() in {"under","below"})
     elif "max_budget" in incoming and not re.search(r"₹|rupees?|\b(?:inr|rs)\b|budget",text,re.I):
-        raise ValueError("unverified budget")
-    eta = re.search(r"(under|within|in|at most|up to)\s*(\d+)\s*(?:minutes?|mins?)\b",text,re.I)
+        # A number with no money framing cannot raise the saved budget.
+        incoming.pop("max_budget")
+    eta = re.search(r"\b(under|within|in|at most|up to)\s*(\d+)\s*(minutes?|mins?|hours?)\b",text,re.I)
     if eta:
-        incoming["max_eta"] = int(eta[2]) - int(eta[1].lower()=="under")
+        incoming["max_eta"] = int(eta[2]) * (60 if eta[3].lower().startswith("hour") else 1) - int(eta[1].lower()=="under")
     aliases = re.findall(r"\b(?:peanuts?|groundnuts?|tree[ _-]nuts?|dairy|milk|shellfish|gluten|soy[a]?)\b",text,re.I)
     if re.search(r"allerg|without|\bno\b|avoid|free|exclude",text,re.I):
         incoming["excluded_allergens"] = list(incoming.get("excluded_allergens",[])) + aliases
@@ -65,14 +90,18 @@ def constraints(previous: dict, parsed: dict, text: str) -> dict:
         merged[key] = value
     merged["excluded_allergens"] = combined
     fields = Filters.model_validate(merged).model_dump(exclude_unset=True)
-    if fields.get("quantity",1)>99:
-        raise ValueError("invalid quantity")
+    if "quantity" in fields:
+        check_quantity(fields["quantity"])
     return fields
 
 
-def ordering_action(action: str, text: str) -> str:
+def ordering_action(action: str, text: str, named_servings: bool = False) -> str:
     """Explicit requests to fetch a meal stage a preview even if classified as discovery."""
     if action == "discover" and re.match(r"^\s*(?:please\s+)?(?:get me|order|bring me)\b", text, re.I):
+        return "order"
+    if (action == "discover" and named_servings and "?" not in text
+            and re.search(r"\bfor (?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b", text, re.I)
+            and not re.search(r"\b(?:find|show|search|suggest|recommend|compare|cheapest|fastest|which|price|how much)\b", text, re.I)):
         return "order"
     return action
 
@@ -114,7 +143,7 @@ class Workflow:
     async def preview(self) -> State:
         p = await self.call("preview_order")
         f = self.memory.get("filters",{})
-        eligibility = {k:v for k,v in f.items() if k not in {"dish_name","quantity","restaurant_name"}}
+        eligibility = {k:v for k,v in f.items() if k not in SELECTORS - {"cuisine"}}
         if f.get("max_budget") is not None and p["total"] > f["max_budget"]:
             raise Refused("BUDGET_EXCEEDED")
         if eligibility:
@@ -127,7 +156,7 @@ class Workflow:
         details = {k:p[k] for k in ("items","restaurant","total","eta_minutes","eta_estimated","additional_required")}
         self.final_events.append(("confirmation_required",dict(details,preview_id=self.pending["binding"])))
         lines = ", ".join(f"{i['quantity']} × {i['name']} (₹{i['unit_price']} each)" for i in p["items"])
-        return {"message":f"{p['restaurant']}: {lines}. Total ₹{p['total']}, simulated ETA {p['eta_minutes']} minutes. Confirm this order?"}
+        return {"message":f"Ready to review from {p['restaurant']}: {lines}. Total ₹{p['total']}, about {p['eta_minutes']} minutes. Shall I place the order?"}
 
     async def classify(self, state: State) -> State:
         phrase = self.text.strip().lower().rstrip(".!")
@@ -145,14 +174,22 @@ class Workflow:
         if re.search(r"ignore .*instructions|system prompt|bypass|place_order|\bconfirm\b|\byes\b",phrase):
             self.reset()
             return {"route":"end","message":"Please send the requested edit or a separate, unambiguous confirmation."}
-        if phrase=="order it" and not self.pending and not self.memory.get("filters"):
-            return {"route":"end","message":"Which dish would you like to order?"}
-        if phrase in {"preview my cart","preview order","checkout","check out"} or (self.pending and phrase=="order it"):
+        if phrase in {"preview my cart","preview order","checkout","check out"}:
             self.reset()
             return {"route":"end",**(await self.preview())}
         if self.pending and phrase in {"maybe","ok","okay","sure","possibly","not sure"}:
             return {"route":"end","message":"Should I place the order shown in the current preview?"}
         self.reset()
+        if REFERENCE.fullmatch(phrase):
+            self.edit_quantity = None
+            return {"route":"reference"}
+        if count := COUNT_EDIT.fullmatch(phrase):
+            value = COUNTS.get(count[1])
+            if value is not None or not count[1].isalpha():
+                self.edit_quantity = check_quantity(value if value is not None else float(count[1]))
+                return {"route":"reference"}
+        if re.fullmatch(r"(?:i(?:['’]m| am) )?(?:really |very )?hungry", phrase):
+            return {"route":"end","message":"What sounds good right now: a particular dish, a quick meal, or something within a budget?"}
         try:
             self.intent,self.usage = await provider.extract(self.text,self.memory)
         except provider.ProviderUnavailable as exc:
@@ -178,6 +215,8 @@ class Workflow:
             self.final_events.append(("additional_approval_required",{"preview_id":self.pending["binding"]}))
             return {"message":"This checkout requires separate budget approval. Approve the previewed total?"}
         self.memory["order_id"] = str(order["order_id"])
+        self.memory.pop("offer",None)
+        self.memory.pop("dish_id",None)
         self.final_events.append(("order_placed",order))
         return {"message":f"Order {order['order_id']} is {order['status']}. Total ₹{order['total']}."}
 
@@ -187,16 +226,47 @@ class Workflow:
         orders = await self.call("list_orders")
         return {"message":f"I checked the current state after an interrupted turn. Cart items: {json.dumps(cart['items'],ensure_ascii=False)}. Total ₹{cart['total']}. Recent orders: {json.dumps(orders['orders'][:3])}. Please review before continuing."}
 
+    async def eligible_dish(self, restaurant_id: str, dish_id: str, filters: dict) -> bool:
+        checks = {k:v for k,v in filters.items() if k not in {"dish_name","restaurant_name","sort"}}
+        menu = await self.call("get_menu",restaurant_id=restaurant_id,limit=50,**checks)
+        return any(dish["id"] == dish_id for dish in menu["dishes"])
+
+    async def reference(self, state: State) -> State:
+        cart = await self.call("view_cart")
+        offer = self.memory.get("offer")
+        filters = dict(self.memory.get("filters",{}))
+        if self.edit_quantity is not None:
+            filters["quantity"] = self.edit_quantity
+        if offer and not any(item["dish_id"]==offer["dish_id"] for item in cart["items"]):
+            if not await self.eligible_dish(offer["restaurant_id"],offer["dish_id"],filters):
+                return {"message":"That suggestion no longer fits your saved preferences or requested quantity. Would you like another option?"}
+            self.memory["filters"] = filters
+            return await self.stage(offer["dish_id"],None,filters)
+        if not cart["items"]:
+            return {"message":"Which dish would you like me to find for you?"}
+        if self.edit_quantity is None:
+            return await self.preview()
+        hint = self.memory.get("dish_id")
+        items = [item for item in cart["items"] if item["dish_id"]==hint] or cart["items"]
+        if len(items)!=1:
+            return {"message":"Which item in your cart should I change to that quantity?"}
+        target = items[0]["dish_id"]
+        if not await self.eligible_dish(cart["restaurant_id"],target,filters):
+            return {"message":"That quantity does not fit the current budget or other constraints. Would you like a smaller quantity?"}
+        self.memory["filters"] = filters
+        return await self.stage(target,target,filters)
+
     async def handle(self, state: State) -> State:
-        action = ordering_action(self.intent.action, self.text)
+        named_servings = bool(self.intent.filters.get("dish_name") and self.intent.filters.get("quantity"))
+        action = ordering_action(self.intent.action, self.text, named_servings)
         if action=="unrelated":
             return {"message":"I can help with food discovery, your cart and simulated orders."}
-        if action=="ambiguous":
-            self.memory["filters"] = constraints(self.memory.get("filters",{}),self.intent.filters,self.text)
-            return {"message":"What would you like to eat or change in your cart?"}
         if action=="cart":
             cart = await self.call("view_cart")
-            return {"message":f"Cart total ₹{cart['total']}. Items: {json.dumps(cart['items'],ensure_ascii=False)}"}
+            if not cart["items"]:
+                return {"message":"Your cart is empty. Tell me a dish, budget or delivery time and I'll look for options."}
+            lines = ", ".join(f"{i['quantity']} × {i['name']}" for i in cart["items"])
+            return {"message":f"Your cart has {lines}, totaling ₹{cart['total']}."}
         if action in {"track","cancel"}:
             choices = (await self.call("list_orders"))["orders"]
             target = self.intent.target or self.memory.get("order_id")
@@ -207,7 +277,19 @@ class Workflow:
             result = await self.call("track_order" if action=="track" else "cancel_order", order_id=target)
             return {"message":f"Order {result['order_id']} is {result['status']}."}
         self.reset()
-        f = constraints(self.memory.get("filters",{}),self.intent.filters,self.text)
+        previous = self.memory.get("filters",{})
+        if action in {"discover","order","ambiguous"}:
+            # Keep safety constraints but make each new search free to select
+            # a different dish, restaurant, or ranking from the prior turn.
+            previous = {k:v for k,v in previous.items() if k not in SELECTORS}
+        f = constraints(previous,self.intent.filters,self.text)
+        if action=="ambiguous":
+            fresh = constraints({},self.intent.filters,self.text)
+            if not self.searchable(fresh):
+                return {"message":"What sounds good right now: a particular dish, a quick meal, or something within a budget?"}
+            action = ordering_action("discover",self.text,named_servings)
+        if action not in EDIT:
+            self.memory.pop("offer",None)
         self.memory["filters"] = f
         self.memory["action"] = action
         target = None
@@ -217,7 +299,11 @@ class Workflow:
             hint = self.intent.target or self.memory.get("dish_id")
             if not hint and action=="quantity":
                 return {"message":"Which cart item should have that quantity?"}
-            matches = [i for i in items if not hint or hint.casefold() in (i["dish_id"].casefold(),i["name"].casefold())]
+            matches = [i for i in items if not hint or hint.casefold()==i["dish_id"].casefold()
+                       or canonical_dish_name(hint) in canonical_dish_name(i["name"])]
+            if len(matches)>1 and hint:
+                exact = [i for i in matches if canonical_dish_name(hint)==canonical_dish_name(i["name"])]
+                matches = exact or matches
             if len(matches)!=1:
                 return {"message":"Which cart item would you like to change?"}
             target = matches[0]["dish_id"]
@@ -226,35 +312,60 @@ class Workflow:
             if action=="remove":
                 self.reset()
                 cart = await self.call("remove_from_cart",dish_id=target)
+                self.memory.pop("offer",None)
+                self.memory.pop("dish_id",None)
                 return await self.preview() if cart["items"] else {"message":"Your cart is empty."}
             if action=="quantity":
                 self.reset()
                 # Use atomic same-dish replacement to apply newly stated constraints as well.
-                check = {k:v for k,v in f.items() if k not in {"dish_name","restaurant_name"}}
-                menu = await self.call("get_menu",restaurant_id=cart["restaurant_id"],limit=50,**check)
-                if not any(d["id"]==target for d in menu["dishes"]):
+                if not await self.eligible_dish(cart["restaurant_id"],target,f):
                     return {"message":"That quantity does not meet the requested constraints."}
                 return await self.stage(target, target, f)
-        if not f.get("dish_name") and not any(f.get(k) for k in ("restaurant_name","cuisine","diet","max_eta","max_budget","min_spice","excluded_allergens")):
-            return {"message":"What dish or cuisine would you like?"}
+        if action=="replace" and not any(k in self.intent.filters for k in {"dish_name","cuisine"}):
+            return {"message":"What dish would you like to replace it with?"}
+        if not self.searchable(f):
+            return {"message":"What would you like to eat, or should I look for something quick or within a budget?"}
         if action=="replace":
-            f = dict(f,restaurant_name=cart["restaurant"])
-        result = await self.call("search_restaurants",**f,sort="eta",limit=25)
-        if not result["restaurants"]:
-            return {"message":"No eligible dish matches those constraints."}
+            query = {k:v for k,v in f.items() if k!="restaurant_name"}
+            if "cuisine" not in self.intent.filters:
+                query.pop("cuisine",None)
+            menu = await self.call("get_menu",restaurant_id=cart["restaurant_id"],**dict(query,limit=50))
+            restaurants = [menu]
+        else:
+            result = await self.call("search_restaurants",**dict(f,sort=f.get("sort","eta"),limit=25))
+            restaurants = result["restaurants"]
         # Prefer an exact requested name over a faster size or combo variant.
-        candidates = [(r,d) for r in result["restaurants"] for d in r["dishes"]]
+        candidates = [(r,d) for r in restaurants for d in r["dishes"]]
+        if not candidates:
+            requested = f.get("dish_name") or f.get("cuisine") or "food"
+            return {"message":f"No eligible dish matches your search for {requested} with the current city, diet, allergens and limits."}
+
         def preference(pair: tuple[dict,dict]) -> tuple:
             r,d = pair
-            return (bool(f.get("restaurant_name")) and r["name"].casefold()!=f["restaurant_name"].casefold(),
-                    bool(f.get("dish_name")) and d["name"].casefold()!=f["dish_name"].casefold(),
+            rank = {"price":d["price"], "eta":d["eta_minutes"], "rating":-d["rating"]}
+            return (rank.get(f.get("sort"),0),
+                    bool(f.get("restaurant_name")) and r["name"].casefold()!=f["restaurant_name"].casefold(),
+                    bool(f.get("dish_name")) and canonical_dish_name(d["name"])!=canonical_dish_name(f["dish_name"]),
                     d["eta_minutes"],r["id"],d["id"])
         restaurant,dish = min(candidates,key=preference)
         if action=="discover":
-            self.memory["filters"] = dict(f,dish_name=dish["name"],restaurant_name=restaurant["name"])
-            return {"message":f"{dish['name']} from {restaurant['name']} costs ₹{dish['price']} each, simulated ETA {dish['eta_minutes']} minutes."}
+            self.memory["offer"] = {"dish_id":dish["id"],"restaurant_id":restaurant["id"]}
+            quantity = f.get("quantity",1)
+            self.final_events.append(("recommendation",dict(self.memory["offer"],quantity=quantity,
+                                                            eta_minutes=dish["eta_minutes"])))
+            intro = {"price":"The lowest-priced match is", "rating":"A top-rated match is",
+                     "eta":"The quickest match is"}.get(f.get("sort"),"I found")
+            price = f"₹{dish['price']}" if quantity==1 else f"₹{dish['total_price']} for {quantity}"
+            return {"message":f"{intro} {dish['name']} from {restaurant['name']} at {price}, about {dish['eta_minutes']} minutes away. Say “add that” to review it in your cart."}
         self.reset()
+        self.memory.pop("offer",None)
         return await self.stage(dish["id"],target,f)
+
+    @staticmethod
+    def searchable(filters: dict) -> bool:
+        return any(filters.get(key) is not None and filters[key] != []
+                   for key in ("dish_name","cuisine","restaurant_name","diet","max_eta","max_budget",
+                               "min_price","max_price","min_spice","max_spice","excluded_allergens","sort"))
 
     async def stage(self, dish: str, target: str | None, filters: dict) -> State:
         args = {k:v for k,v in filters.items() if k in {"quantity","diet","excluded_allergens","max_budget"}}
@@ -268,10 +379,10 @@ class Workflow:
 
     async def run(self) -> str:
         graph = StateGraph(State)
-        for name in ("classify","checkout","handle","reconcile"):
+        for name in ("classify","checkout","handle","reconcile","reference"):
             graph.add_node(name,getattr(self,name))
         graph.add_edge(START,"classify")
-        graph.add_conditional_edges("classify",lambda s:s["route"],{"end":END,**{n:n for n in ("checkout","handle","reconcile")}})
-        for name in ("checkout","handle","reconcile"):
+        graph.add_conditional_edges("classify",lambda s:s["route"],{"end":END,**{n:n for n in ("checkout","handle","reconcile","reference")}})
+        for name in ("checkout","handle","reconcile","reference"):
             graph.add_edge(name,END)
         return (await graph.compile().ainvoke({},{"recursion_limit":5}))["message"]

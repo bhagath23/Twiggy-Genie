@@ -33,7 +33,7 @@ class Message(BaseModel):
 
 class Event(BaseModel):
     type: Literal["message_delta","tool_started","tool_completed","cart_updated","confirmation_required",
-                  "additional_approval_required","order_placed","error","done"]
+                  "additional_approval_required","recommendation","order_placed","error","done"]
     data: dict
 
 
@@ -104,7 +104,11 @@ async def process_turn(a: Admission, body: Message, token: str, queue: asyncio.Q
                     flow.reset()
                     if a.recover:
                         status = "uncertain"
-                    answer = "Request declined: "+str(e)
+                    answer = {
+                        "INVALID_QUANTITY": "Enter a whole-number quantity from 1 to 99. Your cart is unchanged.",
+                        "BUDGET_EXCEEDED": "That exceeds your current budget. Try fewer portions or a lower-priced dish.",
+                        "RESTAURANT_MISMATCH": "Your cart already contains dishes from a different restaurant. Remove those items before switching.",
+                    }.get(str(e), "Request declined: "+str(e))
                     emit("error",{"code":"REQUEST_DECLINED","detail":str(e)})
                 except ValueError:
                     flow.reset()

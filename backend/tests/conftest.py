@@ -1,4 +1,5 @@
 from collections.abc import Iterator
+from contextlib import contextmanager
 import os
 import secrets
 import subprocess
@@ -7,7 +8,8 @@ import time
 
 from fastapi.testclient import TestClient
 import pytest
-from sqlalchemy import Engine, create_engine
+from dotenv import dotenv_values
+from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.engine import URL
 from sqlalchemy.orm import Session
 
@@ -17,6 +19,10 @@ from backend.app.main import app
 
 @pytest.fixture(scope="session")
 def database() -> Iterator[Engine]:
+    if os.getenv("TWIGGY_TEST_LOCAL_POSTGRES") == "1":
+        with local_test_database() as target:
+            yield target
+        return
     password = secrets.token_urlsafe(32)
     env = {**os.environ, "POSTGRES_PASSWORD": password}
     container = subprocess.check_output([
@@ -41,6 +47,35 @@ def database() -> Iterator[Engine]:
             target.dispose()
     finally:
         subprocess.run(["docker", "stop", container], check=True)
+
+
+@contextmanager
+def local_test_database() -> Iterator[Engine]:
+    """Use a new disposable database on loopback when Docker CLI is unavailable."""
+    values = dotenv_values(".env", interpolate=False)
+    url = URL.create("postgresql+psycopg", username=values["POSTGRES_USER"],
+                     password=values["POSTGRES_PASSWORD"], host="127.0.0.1",
+                     port=int(values.get("POSTGRES_PORT") or "15432"), database="postgres",
+                     query={"sslmode":"disable"})
+    # Generated identifier uses hex only. No DATABASE_URL or development DB is reused.
+    name = "twiggy_test_" + secrets.token_hex(8)
+    admin = create_engine(url, isolation_level="AUTOCOMMIT", hide_parameters=True,
+                          connect_args={"connect_timeout":5})
+    try:
+        with admin.connect() as conn:
+            conn.execute(text(f'CREATE DATABASE "{name}"'))
+        target = create_engine(url.set(database=name), hide_parameters=True)
+        try:
+            subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], check=True,
+                           env={**os.environ,"DATABASE_URL":target.url.render_as_string(hide_password=False),
+                                "DB_SSLMODE":"disable"})
+            yield target
+        finally:
+            target.dispose()
+            with admin.connect() as conn:
+                conn.execute(text(f'DROP DATABASE "{name}" WITH (FORCE)'))
+    finally:
+        admin.dispose()
 
 
 @pytest.fixture

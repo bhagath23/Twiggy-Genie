@@ -78,7 +78,7 @@ Import the private repo into Vercel. Set **Root Directory** to frontend and use 
 
 After authorized deployment:
 
-1. Check HTTPS GET /health for liveness and HTTPS GET /ready for PostgreSQL and the current Alembic revision. Readiness checks schema, so verify the catalogue separately after bootstrap.
+1. Check HTTPS GET /health for liveness and HTTPS GET /ready for PostgreSQL and the current Alembic revision. On Render, compare the `X-Commit-SHA` response header from /health with the Git revision you intended to deploy. Readiness checks schema, so verify the catalogue separately after bootstrap.
 2. Run an allowed-origin CORS check, log in through Vercel and verify incremental SSE tool events. Keep proxy request body and authorization logging disabled. Inspect disconnects and timeouts under the hosting plan.
 3. Verify authenticated MCP at the exact HTTPS /mcp path using the official Inspector and a disposable evaluation token. No redirect should be necessary. Check an ordinary preview, approval and duplicate confirmation rejection.
 4. Verify the same conversation and cart after a redeploy. Verify both provider keys against their configured models. Review provider rate limits and spend caps before sharing the endpoint.
@@ -100,3 +100,11 @@ docker build -t twiggy-genie:phase7a .
 ```
 
 Local verification uses disposable TLS PostgreSQL and a non-root container. It verifies unready and ready states, CORS, authenticated SDK MCP, an SSE turn without a provider call, two migrations, two seeds and persistence across replacement of the API container. Cloud proxy behavior remains to be verified after deployment.
+
+### Render Free and Neon readiness
+
+Render Free has no pre-deploy migration command. Run the existing locked migration command separately against the intended database before rolling out a new schema. Keep Render's health probe on /ready. A successful process start or /health response only shows that HTTP is running.
+
+Use Neon's direct PostgreSQL URL for the backend and migrations. Neon pooled URLs are normalized to the corresponding direct hostname by the application. Neon's transaction pooler rejects the startup options Twiggy uses for PostgreSQL statement and lock timeouts. Session advisory locks also require a direct connection. TLS parameters, database name, credentials and explicit port stay intact during normalization.
+
+The Render probe can send the public service hostname or a verified custom hostname. The MCP host allowlist applies to /mcp. The /ready route still checks database connectivity and exact migration heads with either probe Host value. [Render health checks](https://render.com/docs/health-checks) · [Neon direct and pooled connections](https://neon.com/docs/connect/connection-pooling)

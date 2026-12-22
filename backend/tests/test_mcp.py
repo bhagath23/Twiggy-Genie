@@ -32,6 +32,7 @@ def live(database: Engine) -> Iterator[str]:
     host = f"127.0.0.1:{port}"
     base = "http://" + host
     env = {**os.environ, "DATABASE_URL": database.url.render_as_string(hide_password=False),
+           "DB_SSLMODE": "disable",
            "GENIE_MCP_URL": base+"/mcp", "MCP_ALLOWED_HOSTS": host, "MCP_ALLOWED_ORIGINS": base}
     proc = subprocess.Popen([sys.executable, "-m", "uvicorn", "backend.app.main:app",
                              "--host", "127.0.0.1", "--port", str(port)], env=env)

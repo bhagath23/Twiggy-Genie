@@ -1,8 +1,9 @@
 import os
+import re
 from pathlib import Path
 from dotenv import dotenv_values
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import OperationalError, TimeoutError as PoolTimeout
@@ -64,7 +65,11 @@ def root() -> dict[str, str]:
 
 
 @app.get("/health")
-def health() -> dict[str, str]:
+def health(response: Response) -> dict[str, str]:
+    revision = os.getenv("RENDER_GIT_COMMIT", "")
+    if re.fullmatch(r"[0-9a-f]{40}", revision):
+        response.headers["X-Commit-SHA"] = revision
+    response.headers["Cache-Control"] = "no-store"
     return {"status": "ok"}
 
 @app.get("/ready")

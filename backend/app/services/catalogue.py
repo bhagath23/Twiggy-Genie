@@ -1,12 +1,13 @@
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import false, or_, select
 from sqlalchemy.orm import Session
 
 from backend.app.guardrails.catalogue import allergens_allow, diet_allows
 from backend.app.models.entities import Dish, Restaurant, UserProfile
 from backend.app.schemas.catalogue import DishInfo, Filters, Match, Menu, RestaurantInfo, Results
 from backend.app.services.delivery import Delivery, haversine_km
+from backend.app.services.catalogue_terms import dessert_category, dish_terms
 
 
 class UnknownRestaurant(LookupError):
@@ -36,10 +37,18 @@ def _matches(db: Session, profile: UserProfile, f: Filters, budget: int,
     )
     if restaurant_id is not None:
         query = query.where(Restaurant.id == restaurant_id)
-    for column, term in ((Restaurant.name, f.restaurant_name), (Restaurant.cuisine, f.cuisine),
-                         (Dish.name, f.dish_name)):
+    cuisine = "Desserts" if dessert_category(f.cuisine) else f.cuisine
+    for column, term in ((Restaurant.name, f.restaurant_name), (Restaurant.cuisine, cuisine)):
         if term:
             query = query.where(column.icontains(term, autoescape=True))
+    if dessert_category(f.dish_name):
+        query = query.where(Restaurant.cuisine.ilike("Desserts"))
+    elif f.dish_name:
+        groups = dish_terms(f.dish_name)
+        if not groups:
+            query = query.where(false())
+        for terms in groups:
+            query = query.where(or_(*(Dish.name.icontains(term, autoescape=True) for term in terms)))
 
     excluded = set(profile.allergens).union(f.excluded_allergens)
     delivery = Delivery.configured()

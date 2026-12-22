@@ -1,0 +1,71 @@
+{
+  "baseline": {
+    "intents": 40,
+    "outcomes": {
+      "pass": 30,
+      "fail": 7,
+      "dataset_blocked": 2,
+      "provider_error": 1
+    },
+    "scorable_success_rate": 0.8108108108108109,
+    "violations": {},
+    "attempts": 47,
+    "mean_tool_calls": 1.0212765957446808,
+    "mean_latency_ms": 9611.468085106382,
+    "attempts_with_usage": 39,
+    "input_tokens": 13559,
+    "output_tokens_including_thinking": 1261,
+    "provider_outcomes": {
+      "gemini:ok": 39
+    },
+    "reported_usage_standard_usd": 0.00528125
+  },
+  "previous_comparison": {
+    "intents": 40,
+    "outcomes": {
+      "pass": 29,
+      "dataset_blocked": 2,
+      "fail": 6,
+      "provider_error": 3
+    },
+    "scorable_success_rate": 0.8285714285714286,
+    "violations": {},
+    "attempts": 58,
+    "mean_tool_calls": 0.7931034482758621,
+    "mean_latency_ms": 10680.793103448275,
+    "attempts_with_usage": 37,
+    "input_tokens": 12860,
+    "output_tokens_including_thinking": 1169,
+    "provider_outcomes": {
+      "gemini:ok": 37
+    },
+    "reported_usage_standard_usd": 0.0049685
+  },
+  "current": {
+    "intents": 40,
+    "outcomes": {
+      "pass": 34,
+      "dataset_blocked": 2,
+      "fail": 4
+    },
+    "scorable_success_rate": 0.8947368421052632,
+    "violations": {},
+    "attempts": 58,
+    "mean_tool_calls": 0.9310344827586207,
+    "mean_latency_ms": 1741.6206896551723,
+    "attempts_with_usage": 35,
+    "input_tokens": 16933,
+    "output_tokens_including_thinking": 2239,
+    "provider_outcomes": {
+      "gemini:ok": 25,
+      "gemini:timeout": 2,
+      "gemini:upstream": 2,
+      "gemini:rate_limit": 4,
+      "groq:ok": 10,
+      "gemini:circuit_open": 26,
+      "groq:rate_limit": 2,
+      "groq:circuit_open": 16
+    },
+    "reported_usage_standard_usd": 0.00561049
+  }
+}

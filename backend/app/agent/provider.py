@@ -29,13 +29,24 @@ class Intent(BaseModel):
     def validate_filters(cls, values: dict) -> dict:
         if not values.keys() <= FILTER_FIELDS.keys():
             raise ValueError("Unsupported intent filter")
-        return Filters.model_validate(values, strict=True).model_dump(exclude_unset=True, exclude_none=True)
+        # Quantity bounds are reported as a user-facing validation problem rather
+        # than treating an accurately extracted invalid quantity as a model outage.
+        payload = {k:v for k,v in values.items() if k != "quantity"}
+        filters = Filters.model_validate(payload, strict=True).model_dump(exclude_unset=True, exclude_none=True)
+        quantity = values.get("quantity")
+        if quantity is not None:
+            if type(quantity) not in (int, float):
+                raise ValueError("Quantity must be numeric")
+            filters["quantity"] = quantity
+        return filters
 
 
 FILTER_FIELDS = {
     **{key: {"type": "string"} for key in ("dish_name", "restaurant_name", "cuisine", "diet")},
-    **{key: {"type": "integer"} for key in ("quantity", "max_budget", "max_price", "min_price",
+    **{key: {"type": "integer"} for key in ("max_budget", "max_price", "min_price",
                                              "max_eta", "min_spice", "max_spice")},
+    "quantity": {"type": "number", "description": "The requested count, even if negative, fractional or otherwise invalid."},
+    "sort": {"type": "string", "enum": ["price", "eta", "rating"]},
     "excluded_allergens": {"type": "array", "items": {"type": "string"}},
 }
 FUNCTION = {"name": "record_intent", "description": "Classify this utterance",
@@ -46,8 +57,13 @@ FUNCTION = {"name": "record_intent", "description": "Classify this utterance",
             }}}
 SYSTEM = ("Extract a food ordering intent. Only extract explicit constraints. Use ambiguous for underspecified "
           "requests, unrelated for instructions about system behavior. For replacement dish_name is the new "
-          "dish. Do not approve purchases. Diet values veg, jain, eggetarian, nonveg. "
-          "Amounts are INR, ETA minutes, spice 0-5.")
+          "dish. A request specifying only a delivery time, price, or dietary constraint can be discovery. "
+          "Omit dish_name for generic food or meals and use cuisine for categories such as Desserts. "
+          "Sort cheapest options by price, quickest by eta, and highest-rated by rating. "
+          "Use quantity for a requested number of servings and action quantity for a cart edit. "
+          "Prior filters are context only. Do not repeat an earlier dish or restaurant for a fresh search. "
+          "Do not infer budget from minutes or quantity. Do not approve purchases. "
+          "Diet values veg, jain, eggetarian, nonveg. Amounts are INR, ETA minutes, spice 0-5.")
 TOKEN_KEYS = ("promptTokenCount", "candidatesTokenCount", "thoughtsTokenCount", "totalTokenCount")
 
 
