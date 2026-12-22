@@ -1,0 +1,72 @@
+{
+  "event_loop_25ms_tick": {
+    "count": 1990,
+    "p50_ms": 31.02,
+    "p95_ms": 39.62,
+    "max_ms": 11419.86,
+    "total_ms": 90741.94
+  },
+  "physical_connections": {
+    "count": 129,
+    "p50_ms": 0.0,
+    "p95_ms": 0.01,
+    "max_ms": 0.02,
+    "total_ms": 0.45
+  },
+  "pool_acquire": {
+    "count": 1040,
+    "p50_ms": 4.39,
+    "p95_ms": 204.94,
+    "max_ms": 521.74,
+    "total_ms": 31438.51
+  },
+  "other_sql": {
+    "count": 1077,
+    "p50_ms": 6.36,
+    "p95_ms": 39.76,
+    "max_ms": 105.49,
+    "total_ms": 12241.8
+  },
+  "token_sql": {
+    "count": 750,
+    "p50_ms": 8.39,
+    "p95_ms": 50.83,
+    "max_ms": 312.31,
+    "total_ms": 11234.87
+  },
+  "mcp_auth_worker": {
+    "count": 576,
+    "p50_ms": 17.53,
+    "p95_ms": 71.46,
+    "max_ms": 327.9,
+    "total_ms": 15923.46
+  },
+  "sdk_http_dispatch": {
+    "count": 576,
+    "p50_ms": 95.4,
+    "p95_ms": 897.69,
+    "max_ms": 1369.79,
+    "total_ms": 131281.82
+  },
+  "catalogue_sql": {
+    "count": 170,
+    "p50_ms": 7.56,
+    "p95_ms": 52.67,
+    "max_ms": 139.44,
+    "total_ms": 2442.91
+  },
+  "advisory_lock_sql": {
+    "count": 61,
+    "p50_ms": 37.38,
+    "p95_ms": 72.53,
+    "max_ms": 85.83,
+    "total_ms": 2285.93
+  },
+  "ssl_context": {
+    "count": 59,
+    "p50_ms": 432.12,
+    "p95_ms": 764.78,
+    "max_ms": 837.62,
+    "total_ms": 26954.81
+  }
+}

@@ -26,7 +26,10 @@ class Admission:
         except (KeyError,ValueError):
             raise HTTPException(503,"Genie state encryption unavailable") from None
         self.owner,self.cid = owner,cid
-        self.conn = create_engine(bind.url,poolclass=NullPool,hide_parameters=True).connect()
+        self.conn = create_engine(
+            bind.url, poolclass=NullPool, hide_parameters=True,
+            connect_args={"connect_timeout":5, "options":"-c statement_timeout=15000 -c lock_timeout=5000"},
+        ).connect()
         try:
             locked = self.conn.scalar(text("select pg_try_advisory_lock(hashtextextended(:owner, 17))"),{"owner":str(owner)})
             self.conn.commit()

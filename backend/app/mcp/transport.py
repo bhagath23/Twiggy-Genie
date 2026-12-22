@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 import logging
@@ -15,6 +16,7 @@ from starlette.datastructures import Headers
 from starlette.responses import Response
 from starlette.types import Receive, Scope, Send
 
+from backend.app.agent.transport import mcp_tls_context
 from backend.app.auth.security import token_owner
 from backend.app.db.session import engine
 from backend.app.mcp.tools import server
@@ -33,6 +35,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         allowed_hosts=allowlist("MCP_ALLOWED_HOSTS", "localhost:8010,127.0.0.1:8010"),
         allowed_origins=allowlist("MCP_ALLOWED_ORIGINS", "http://localhost:8010,http://127.0.0.1:8010"),
     )
+    limit = int(os.getenv("GENIE_MAX_ACTIVE_TURNS", "24"))
+    if not 1 <= limit <= 100:
+        raise ValueError("GENIE_MAX_ACTIVE_TURNS must be between 1 and 100")
+    app.state.genie_slots = asyncio.Semaphore(limit)
+    await anyio.to_thread.run_sync(mcp_tls_context)
     manager = StreamableHTTPSessionManager(server, stateless=True, json_response=True,
                                            security_settings=settings)
     async with manager.run():

@@ -1,0 +1,40 @@
+{
+  "bearer_lookup": {
+    "planning_ms": 0.315,
+    "execution_ms": 0.021,
+    "nodes": [
+      {
+        "Node Type": "Index Scan",
+        "Relation Name": "access_tokens",
+        "Index Name": "access_tokens_pkey",
+        "Actual Rows": 0
+      }
+    ]
+  },
+  "single_restaurant_menu": {
+    "planning_ms": 0.167,
+    "execution_ms": 0.096,
+    "nodes": [
+      {
+        "Node Type": "Nested Loop",
+        "Actual Rows": 25
+      },
+      {
+        "Node Type": "Index Scan",
+        "Relation Name": "restaurants",
+        "Index Name": "restaurants_pkey",
+        "Actual Rows": 1
+      },
+      {
+        "Node Type": "Bitmap Heap Scan",
+        "Relation Name": "dishes",
+        "Actual Rows": 25
+      },
+      {
+        "Node Type": "Bitmap Index Scan",
+        "Index Name": "ix_dishes_restaurant_id",
+        "Actual Rows": 25
+      }
+    ]
+  }
+}

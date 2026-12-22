@@ -71,3 +71,7 @@ The bearer is scoped to browser sessionStorage and removed on logout or expiry. 
 ## Phase 6A
 
 The evaluation runner boots disposable PostgreSQL and an isolated Uvicorn process, seeds the catalog and calls the authenticated evaluation and conversation endpoints. Genie then uses the official MCP SDK against that same process over real HTTP. The runner checks committed cart and order rows and appends one evidence record per intent. Provider calls stay live. Evaluation state and test credentials remain isolated from development.
+
+## Phase 6B
+
+A per-worker admission limit caps concurrent Genie coordination connections while PostgreSQL advisory locks continue to serialize each user across workers. SQLAlchemy pool checkout and database statement and lock waits are bounded. Overloaded HTTP requests can return retryable 503. See [performance and reliability](docs/performance.md).

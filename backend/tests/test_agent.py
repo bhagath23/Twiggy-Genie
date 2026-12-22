@@ -156,6 +156,9 @@ def test_failures(chat,monkeypatch,database):
     # Simulate process death after reserving a request but before final persistence.
     with Session(database) as db:
         turn=db.scalar(select(Turn).where(Turn.conversation==UUID(chat.cid)))
+        assert turn.metrics["failure"]["stage"] == "workflow"
+        assert "TimeoutError" in (turn.metrics["failure"]["type"], *turn.metrics["failure"]["causes"])
+        assert "private provider diagnostic" not in json.dumps(turn.metrics)
         turn.status="running"
         db.commit()
     r=chat.events("yes")

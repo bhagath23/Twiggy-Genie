@@ -1,10 +1,20 @@
 from contextlib import asynccontextmanager
 from collections.abc import AsyncIterator
+from functools import lru_cache
+import ssl
 import os
 from urllib.parse import urlsplit
+import anyio
+import certifi
 import httpx
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
+
+
+@lru_cache(maxsize=1)
+def mcp_tls_context() -> ssl.SSLContext:
+    # Same CA bundle as HTTPX with trust_env=False. Share trust configuration only.
+    return ssl.create_default_context(cafile=certifi.where())
 
 
 @asynccontextmanager
@@ -15,7 +25,8 @@ async def connect(token: str) -> AsyncIterator[ClientSession]:
         dest.scheme == "https" or dest.scheme == "http" and dest.hostname in {"127.0.0.1","localhost","::1"}
     ):
         raise ValueError("invalid MCP endpoint")
-    async with httpx.AsyncClient(headers={"Authorization":"Bearer "+token}, trust_env=False,
+    context = await anyio.to_thread.run_sync(mcp_tls_context)
+    async with httpx.AsyncClient(verify=context, headers={"Authorization":"Bearer "+token}, trust_env=False,
                                  follow_redirects=False, timeout=float(os.getenv("GENIE_MCP_TIMEOUT","10"))) as client:
         async with streamable_http_client(url, http_client=client) as (reader, writer, _):
             async with ClientSession(reader, writer) as session:

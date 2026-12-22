@@ -72,3 +72,7 @@ With Docker, the official private dataset and a working Gemini key and model in 
 ```
 
 Use --ids 2 8 to select cases. Resume with the same output path and model. Use a new output path for a new comparison. See [evaluation method and evidence](evals/README.md).
+
+## Phase 6B — load and reliability
+
+Run `python -m evals.load` to test 10, 25 and 50 concurrent users against disposable PostgreSQL. The default workload makes no Gemini calls. See [performance results and reproduction](docs/performance.md) for the measured limits and opt-in live provider command.

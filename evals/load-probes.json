@@ -1,0 +1,32 @@
+{
+  "provider": "deterministic",
+  "waves": [
+    {
+      "concurrency": 2,
+      "workload": "mcp",
+      "successful": 2,
+      "errors": {},
+      "error_rate": 0.0,
+      "throughput": 0.5925925925925926,
+      "p50_ms": 1968.9999999245629,
+      "p95_ms": 3343.999999924563,
+      "db_peak": 3,
+      "db_active_peak": 0,
+      "db_idle_transaction_peak": 2
+    },
+    {
+      "concurrency": 2,
+      "workload": "chat",
+      "successful": 2,
+      "errors": {},
+      "error_rate": 0.0,
+      "throughput": 0.40510431436767286,
+      "p50_ms": 4920.999999972992,
+      "p95_ms": 4936.999999918044,
+      "db_peak": 5,
+      "db_active_peak": 1,
+      "db_idle_transaction_peak": 2
+    }
+  ],
+  "isolation_duplicate_overlap": "passed"
+}

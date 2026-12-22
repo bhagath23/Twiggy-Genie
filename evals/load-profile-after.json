@@ -1,0 +1,123 @@
+{
+  "provider": "deterministic",
+  "waves": [
+    {
+      "concurrency": 10,
+      "workload": "mcp",
+      "successful": 10,
+      "errors": {},
+      "failure_diagnostics": [],
+      "error_rate": 0.0,
+      "throughput": 9.276437848042733,
+      "p50_ms": 765.999999945052,
+      "p95_ms": 1062.000000034459,
+      "db_peak": 13,
+      "db_active_peak": 1,
+      "db_idle_transaction_peak": 5,
+      "db_lock_wait_peak": 0
+    },
+    {
+      "concurrency": 10,
+      "workload": "chat",
+      "successful": 10,
+      "errors": {},
+      "failure_diagnostics": [],
+      "error_rate": 0.0,
+      "throughput": 4.382120946525606,
+      "p50_ms": 2171.999999904074,
+      "p95_ms": 2282.0000000065193,
+      "db_peak": 18,
+      "db_active_peak": 3,
+      "db_idle_transaction_peak": 10,
+      "db_lock_wait_peak": 0
+    },
+    {
+      "concurrency": 25,
+      "workload": "mcp",
+      "successful": 25,
+      "errors": {},
+      "failure_diagnostics": [],
+      "error_rate": 0.0,
+      "throughput": 11.11111111111111,
+      "p50_ms": 2047.000000020489,
+      "p95_ms": 2234.99999998603,
+      "db_peak": 13,
+      "db_active_peak": 3,
+      "db_idle_transaction_peak": 8,
+      "db_lock_wait_peak": 0
+    },
+    {
+      "concurrency": 25,
+      "workload": "chat",
+      "successful": 24,
+      "errors": {
+        "503": 1
+      },
+      "failure_diagnostics": [],
+      "error_rate": 0.04,
+      "throughput": 7.314843035751219,
+      "p50_ms": 3094.000000040978,
+      "p95_ms": 3265.00000001397,
+      "db_peak": 32,
+      "db_active_peak": 3,
+      "db_idle_transaction_peak": 22,
+      "db_lock_wait_peak": 0
+    },
+    {
+      "concurrency": 50,
+      "workload": "mcp",
+      "successful": 50,
+      "errors": {},
+      "failure_diagnostics": [],
+      "error_rate": 0.0,
+      "throughput": 11.428571428571429,
+      "p50_ms": 3702.999999979511,
+      "p95_ms": 4344.000000040978,
+      "db_peak": 16,
+      "db_active_peak": 3,
+      "db_idle_transaction_peak": 10,
+      "db_lock_wait_peak": 0
+    },
+    {
+      "concurrency": 50,
+      "workload": "chat",
+      "successful": 24,
+      "errors": {
+        "503": 26
+      },
+      "failure_diagnostics": [],
+      "error_rate": 0.52,
+      "throughput": 5.389624971812934,
+      "p50_ms": 4250.0,
+      "p95_ms": 4453.000000095926,
+      "db_peak": 35,
+      "db_active_peak": 3,
+      "db_idle_transaction_peak": 16,
+      "db_lock_wait_peak": 0
+    }
+  ],
+  "isolation_duplicate_overlap": "passed",
+  "client_profile": {
+    "ssl_context": {
+      "count": 86,
+      "p50_ms": 0.01,
+      "p95_ms": 0.01,
+      "max_ms": 0.02,
+      "total_ms": 0.6
+    },
+    "mcp_client_initialize": {
+      "count": 85,
+      "p50_ms": 875.78,
+      "p95_ms": 1044.13,
+      "max_ms": 1046.25,
+      "total_ms": 56354.34
+    },
+    "mcp_menu_roundtrip": {
+      "count": 85,
+      "p50_ms": 2217.96,
+      "p95_ms": 3256.72,
+      "max_ms": 3384.58,
+      "total_ms": 183481.47
+    }
+  }
+}

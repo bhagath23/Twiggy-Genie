@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import OperationalError, TimeoutError as PoolTimeout
 
 from backend.app.api.agent import router as agent_router
 from backend.app.api.checkout import router as checkout_router
@@ -27,6 +28,13 @@ app.include_router(router)
 app.include_router(checkout_router)
 app.include_router(agent_router)
 app.include_router(catalogue_router)
+
+
+@app.exception_handler(PoolTimeout)
+@app.exception_handler(OperationalError)
+async def database_unavailable(request: Request, exc: Exception) -> JSONResponse:
+    return JSONResponse(status_code=503, content={"code": "DATABASE_UNAVAILABLE"},
+                        headers={"Retry-After": "1"})
 
 
 @app.exception_handler(CommerceError)

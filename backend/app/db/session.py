@@ -18,10 +18,16 @@ def engine() -> Engine:
         password=os.environ["POSTGRES_PASSWORD"], database=os.environ["POSTGRES_DB"],
         host=os.getenv("POSTGRES_HOST", "127.0.0.1"), port=int(os.getenv("POSTGRES_PORT", "15432")),
     )
-    return create_engine(url, hide_parameters=True, pool_pre_ping=True)
+    return create_engine(
+        url, hide_parameters=True, pool_pre_ping=True,
+        pool_size=int(os.getenv("DB_POOL_SIZE", "8")),
+        max_overflow=int(os.getenv("DB_MAX_OVERFLOW", "8")),
+        pool_timeout=float(os.getenv("DB_POOL_TIMEOUT", "3")),
+        connect_args={"connect_timeout": 5,
+                      "options": "-c statement_timeout=15000 -c lock_timeout=5000"},
+    )
 
 
 def db_session() -> Iterator[Session]:
     with Session(engine()) as session:
         yield session
-

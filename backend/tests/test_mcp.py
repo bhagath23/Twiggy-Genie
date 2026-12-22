@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 import json
 import os
 import socket
+import ssl
 import subprocess
 import sys
 import time
@@ -58,8 +59,8 @@ def issue(base: str) -> str:
 
 
 @asynccontextmanager
-async def connected(base: str, token: str) -> AsyncIterator[ClientSession]:
-    async with httpx.AsyncClient(headers={"Authorization": "Bearer "+token}) as http:
+async def connected(base: str, token: str, *, verify: ssl.SSLContext | bool = True) -> AsyncIterator[ClientSession]:
+    async with httpx.AsyncClient(verify=verify, headers={"Authorization": "Bearer "+token}) as http:
         async with streamable_http_client(base+"/mcp", http_client=http) as (reader, writer, _):
             async with ClientSession(reader, writer) as session:
                 await session.initialize()

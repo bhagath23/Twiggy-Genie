@@ -1,0 +1,88 @@
+{
+  "provider": "deterministic",
+  "isolation_duplicate_overlap": "not completed: overlap probe missed the 750 ms window",
+  "waves": [
+    {
+      "concurrency": 10,
+      "workload": "mcp",
+      "successful": 10,
+      "errors": {},
+      "error_rate": 0,
+      "throughput": 2.0316944331968494,
+      "p50_ms": 3297,
+      "p95_ms": 4703,
+      "db_peak": 10,
+      "db_active_peak": 2,
+      "db_idle_transaction_peak": 4
+    },
+    {
+      "concurrency": 10,
+      "workload": "chat",
+      "successful": 10,
+      "errors": {},
+      "error_rate": 0,
+      "throughput": 1.8712574850155912,
+      "p50_ms": 5297,
+      "p95_ms": 5344,
+      "db_peak": 18,
+      "db_active_peak": 2,
+      "db_idle_transaction_peak": 8
+    },
+    {
+      "concurrency": 25,
+      "workload": "mcp",
+      "successful": 25,
+      "errors": {},
+      "error_rate": 0,
+      "throughput": 2.096963596708357,
+      "p50_ms": 6921,
+      "p95_ms": 10437,
+      "db_peak": 12,
+      "db_active_peak": 3,
+      "db_idle_transaction_peak": 6
+    },
+    {
+      "concurrency": 25,
+      "workload": "chat",
+      "successful": 25,
+      "errors": {},
+      "error_rate": 0,
+      "throughput": 1.0659617106562844,
+      "p50_ms": 23187,
+      "p95_ms": 23453,
+      "db_peak": 33,
+      "db_active_peak": 3,
+      "db_idle_transaction_peak": 20
+    },
+    {
+      "concurrency": 50,
+      "workload": "mcp",
+      "successful": 50,
+      "errors": {},
+      "error_rate": 0,
+      "throughput": 0.8869179600886918,
+      "p50_ms": 33453,
+      "p95_ms": 50453,
+      "db_peak": 15,
+      "db_active_peak": 2,
+      "db_idle_transaction_peak": 12
+    },
+    {
+      "concurrency": 50,
+      "workload": "chat",
+      "successful": 0,
+      "errors": {
+        "ReadTimeout": 4,
+        "TimeoutError": 42,
+        "agent_error": 4
+      },
+      "error_rate": 1,
+      "throughput": 0,
+      "p50_ms": null,
+      "p95_ms": null,
+      "db_peak": 55,
+      "db_active_peak": 7,
+      "db_idle_transaction_peak": 26
+    }
+  ]
+}
