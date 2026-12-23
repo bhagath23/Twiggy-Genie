@@ -431,3 +431,28 @@ def test_manual_discovery_catalogue_matches(chat, monkeypatch, city, diet, aller
     result = chat.events(prompt)
     assert result["recommendation"][0]["dish_id"] in ids
     assert not result.get("cart_updated") and not result.get("order_placed")
+
+
+def test_single_edit_typo_preserves_profile_guardrails(chat):
+    chat.client.patch("/api/profile", headers=chat.headers,
+                      json={"city":"Mumbai","diet":"veg","allergens":["gluten"],"budget":500}).raise_for_status()
+    assert chat.events("Find Meddu Vada Combo from Dosa Express 2")["recommendation"][0]["dish_id"] == "D0050"
+    refused = chat.events("Add Chetinad Chicken Large from Dosa Express 2")
+    assert "vegetarian" in refused["message_delta"][0]["text"]
+    assert not refused.get("cart_updated") and not refused.get("confirmation_required")
+
+
+def test_clear_cart_does_not_cancel_order_or_leave_preview(chat):
+    preview = chat.events("Find and add 1 Masala Dosa Regular from Chaat Hub 1")["confirmation_required"][0]
+    result = chat.events("cancel my cart")
+    assert result["cart_updated"][0]["items"] == []
+    assert [i["tool"] for i in result["tool_started"]] == ["clear_cart"]
+    assert "order_placed" not in chat.events(preview_id=preview["preview_id"])
+    assert "empty" in chat.events("clear my cart")["message_delta"][0]["text"]
+
+
+def test_food_and_drink_request_is_not_silently_truncated(chat):
+    result = chat.events("I want idli and something to drink")
+    reply = result["message_delta"][0]["text"]
+    assert "drink" in reply and "food" in reply and "?" in reply
+    assert not result.get("cart_updated") and not result.get("confirmation_required")

@@ -8,7 +8,7 @@ from backend.app.models.entities import Dish, Restaurant, UserProfile
 from backend.app.schemas.catalogue import (DishInfo, Filters, Match, MatchBlockers, Menu,
                                            RestaurantInfo, Results, SearchInput, SearchResults)
 from backend.app.services.delivery import Delivery, haversine_km
-from backend.app.services.catalogue_terms import dessert_category, dish_terms
+from backend.app.services.catalogue_terms import dessert_category, dish_terms, unique_correction
 
 
 class UnknownRestaurant(LookupError):
@@ -120,6 +120,15 @@ def tool_search(db: Session, owner: UUID, filters: SearchInput) -> SearchResults
     profile = db.get(UserProfile, owner)
     budget = profile.budget if filters.max_budget is None else filters.max_budget
     rows = _matches(db, profile, filters, budget, filters.restaurant_id)
+    if not rows and filters.explain_no_match and filters.dish_name and not dessert_category(filters.dish_name):
+        literal = _candidates(profile, filters, filters.restaurant_id).with_only_columns(Dish.id).limit(1)
+        if db.scalar(literal) is None:
+            scoped = filters.model_copy(update={"dish_name":None})
+            names = list(db.scalars(_candidates(profile, scoped, filters.restaurant_id).with_only_columns(Dish.name)))
+            corrected = unique_correction(filters.dish_name, names)
+            if corrected:
+                filters = filters.model_copy(update={"dish_name":corrected})
+                rows = _matches(db, profile, filters, budget, filters.restaurant_id)
     blocked = _blockers(db, profile, filters) if filters.explain_no_match and not rows else None
     return SearchResults(restaurants=rows[filters.offset:filters.offset + filters.limit],
                          total=len(rows), blocked_by=blocked)

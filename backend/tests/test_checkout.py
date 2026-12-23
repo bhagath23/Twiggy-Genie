@@ -195,6 +195,26 @@ def test_advance_terminal_unit() -> None:
         orders.advance(None, order, datetime.now(UTC))
         assert order.status == status
 
+
+def test_tracking_delays_and_catchup_history(client, monkeypatch):
+    placed = datetime(2030, 1, 1, tzinfo=UTC)
+    stamp = placed
+    monkeypatch.setattr(orders, "now", lambda: stamp)
+    monkeypatch.setenv("ORDER_STEP_SECONDS", "10")
+    shopper = Shopper(client)
+    shopper.add()
+    path = "orders/" + shopper.place(shopper.preview())["order_id"]
+    stamp = placed + timedelta(seconds=9)
+    assert shopper.request("GET", path)["status"] == "PLACED"
+    stamp = placed + timedelta(seconds=39)
+    assert shopper.request("GET", path)["status"] == "OUT_FOR_DELIVERY"
+    stamp = placed + timedelta(seconds=40)
+    tracked = shopper.request("GET", path)
+    assert tracked["status"] == "DELIVERED"
+    assert [event["status"] for event in tracked["history"]] == list(orders.STATES)
+    assert [datetime.fromisoformat(event["at"]) for event in tracked["history"]] == [
+        placed + timedelta(seconds=i * 10) for i in range(5)]
+
 def test_challenge_binding(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
     stamp = datetime(2031, 1, 1, tzinfo=UTC)
     monkeypatch.setattr(orders, "now", lambda: stamp)

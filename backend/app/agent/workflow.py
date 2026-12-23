@@ -18,7 +18,7 @@ from backend.app.services.catalogue_terms import canonical_dish_name, dessert_ca
 APPROVAL = {"yes","confirm","yes please","yes place the order","place the order","i confirm","i approve"}
 REJECT = {"no","no thanks","reject","don't order","do not order","cancel checkout"}
 EDIT = {"quantity","replace","remove"}
-MUTATIONS = {"add_to_cart","set_cart_quantity","remove_from_cart","replace_cart_item","place_order","cancel_order"}
+MUTATIONS = {"add_to_cart","set_cart_quantity","remove_from_cart","replace_cart_item","clear_cart","place_order","cancel_order"}
 REFERENCE = re.compile(
     r"(?:please )?(?:order|add|get|bring) (?:it|that|this|that one|this one)(?: to (?:my |the )?cart)?")
 COUNT_EDIT = re.compile(r"(?:please )?(?:make (?:it|that)|set (?:the )?quantity to|change (?:it|that) to) ([-+]?\d+(?:\.\d+)?|[a-z]+)")
@@ -27,6 +27,10 @@ GENERIC_DISH = {"food","meal","meals","something","anything","lunch","dinner","b
 OTHER = re.compile(r"\b(?:else|another|different)\b", re.I)
 CHEAPER = re.compile(r"\b(?:cheaper|less expensive|lower[ -]priced)\b", re.I)
 MILDER = re.compile(r"\b(?:milder|less spicy)\b", re.I)
+CLEAR_CART = re.compile(r"(?:please )?(?:cancel|clear|empty) (?:my |the )?(?:cart|basket)")
+FOOD_AND_DRINK = re.compile(
+    r"\b(?:want|find|suggest|order|add|get me|bring me)\b.+?\s(?:and|plus)\s+"
+    r"(?:(?:a|some|something to)\s+)?(?:drinks?|beverages?|juice|lassi|soda|tea|coffee)\b", re.I)
 
 
 class State(TypedDict, total=False):
@@ -200,6 +204,13 @@ class Workflow:
         phrase = self.text.lower().rstrip(".!")
         if MULTIPLE_EDITS.search(phrase):
             return {"route":"end","message":"Which change should I make first? I haven’t changed your cart."}
+        if CLEAR_CART.fullmatch(phrase):
+            await self.call("clear_cart")
+            self.memory.pop("offer",None)
+            self.memory.pop("dish_id",None)
+            return {"route":"end","message":"Your cart is empty."}
+        if FOOD_AND_DRINK.search(phrase):
+            return {"route":"end","message":"You’re looking for food and a drink. Which should I find first?"}
         if REFERENCE.fullmatch(phrase):
             self.edit_quantity = None
             return {"route":"reference"}
@@ -313,7 +324,11 @@ class Workflow:
             if not target:
                 return {"message":"Which order ID should I use?" if choices else "You have no orders."}
             result = await self.call("track_order" if action=="track" else "cancel_order", order_id=target)
-            return {"message":f"Order {result['order_id']} is {result['status']}."}
+            message = f"Order {result['order_id']} is {result['status']}."
+            if action == "track" and len(result["history"]) > 1:
+                states = " → ".join(event["status"] for event in result["history"])
+                message += f" Simulated progress: {states}."
+            return {"message":message}
         self.reset()
         offer = self.memory.get("offer") or {}
         same = bool(SAME_RESTAURANT.search(self.text))
