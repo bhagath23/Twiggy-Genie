@@ -29,7 +29,7 @@ Use tools/list for the complete JSON input and output schemas. Arguments are top
 
 | Tool | Example arguments | Structured success output |
 | --- | --- | --- |
-| search_restaurants | `{"dish_name":"dosa","limit":3}` | Matching restaurants with eligible dishes and total restaurant count |
+| search_restaurants | `{"dish_name":"dosa","limit":3}` | Matching restaurants with eligible dishes and total restaurant count. Optional `restaurant_id` scopes the search to an exact catalogue ID. For an empty named search, optional `explain_no_match` can return aggregate diet, allergen or closed-restaurant blockers without returning ineligible dishes. |
 | get_menu | `{"restaurant_id":"R001","max_spice":2}` | Restaurant summary, eligible dishes, simulated ETA and budget flags |
 | add_to_cart | `{"dish_id":"D0001","quantity":1,"excluded_allergens":["peanut"]}` | Updated cart. Optional diet, excluded_allergens and max_budget persist |
 | view_cart | `{}` | Version, restaurant, items, total, limits and ETA |

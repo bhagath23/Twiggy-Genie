@@ -331,3 +331,103 @@ def test_named_portions_preview_only_without_discovery_cues():
     assert ordering_action("discover", "Butter dosa for three", named_servings=True)=="order"
     assert ordering_action("discover", "Find butter dosa for three", named_servings=True)=="discover"
     assert ordering_action("discover", "Butter dosa for three?", named_servings=True)=="discover"
+
+
+def test_manual_bengaluru_cart_regression(chat, monkeypatch):
+    async def misclassified(*args):
+        return provider.Intent(action="cart"), {}
+
+    monkeypatch.setattr(provider, "extract", misclassified)
+    chat.client.patch("/api/profile", headers=chat.headers, json={"budget":1000}).raise_for_status()
+    offer = chat.events("Find Masala Dosa Regular from Chaat Hub 1")["recommendation"][0]
+    assert offer["dish_id"] == "D0008"
+    chat.events("4. Add that to my cart.")
+    chat.events("Make it two.")
+    added = chat.events("Add one Medu Vada Large from the same restaurant")["confirmation_required"][0]
+    assert added["total"] == 858
+    changed = chat.events("Remove one dosa")["confirmation_required"][0]
+    assert {i["dish_id"]:i["quantity"] for i in changed["items"]} == {"D0008":1,"D0021":1}
+    mixed = chat.events("remove 1 dosa but add medu vada")
+    assert not mixed.get("cart_updated") and "?" in mixed["message_delta"][0]["text"]
+    other = chat.events("Is there anything else from the same restaurant?")["recommendation"][0]
+    assert other["restaurant_id"] == offer["restaurant_id"] and other["dish_id"] not in {"D0008","D0021"}
+    preview = chat.events("order it")["confirmation_required"][0]
+    assert preview["items"] == changed["items"]
+    assert not chat.client.get("/api/orders", headers=chat.headers).json()
+
+
+def test_manual_high_value_and_explicit_overflow(chat, monkeypatch):
+    async def misclassified(*args):
+        return provider.Intent(action="discover"), {}
+
+    monkeypatch.setattr(provider, "extract", misclassified)
+    chat.client.patch("/api/profile", headers=chat.headers, json={"budget":3000}).raise_for_status()
+    first = chat.events("Find and add 8 Masala Dosa Regular from Chaat Hub 1")
+    assert first["confirmation_required"][0]["total"] == 2288 and "order_placed" not in first
+    assert "additional_approval_required" in chat.events("confirm")
+    assert "order_placed" in chat.events("confirm")
+    assert chat.events("Add 1000 Masala Dosa Regular")["error"][0]["detail"] == "INVALID_QUANTITY"
+    assert "PLACED" in chat.events("Where is my order?")["message_delta"][0]["text"]
+
+
+@pytest.mark.parametrize("city,diet,allergens,budget,prompt,reason", [
+    ("Bengaluru","veg",["peanut"],1000,"Add Lemon Rice Regular from Chaat Hub 1","peanut"),
+    ("Bengaluru","veg",["peanut"],1000,"Add Pani Puri from Spice Junction 13","closed"),
+    ("Hyderabad","nonveg",["shellfish"],1000,"Add Prawn Curry Specia","shellfish"),
+    ("Chennai","jain",["dairy","tree_nut"],500,"Add Paneer Tikka Salad from Sweet House 6","Jain"),
+    ("Chennai","jain",["dairy","tree_nut"],500,"Add Quinoa Salad Regular from Sweet House 6","tree nut"),
+    ("Mumbai","veg",["gluten"],500,"Add Rava Upma Large from Dosa Express 2","gluten"),
+    ("Delhi","eggetarian",["peanut"],600,"Add Kung Pao Chicken from Royal Point 3","peanut"),
+    ("Pune","veg",["dairy"],500,"Add Fruit Custard Regular from Chaat Point 23","dairy"),
+])
+def test_manual_rejection_reasons(chat, monkeypatch, city, diet, allergens, budget, prompt, reason):
+    async def misclassified(*args):
+        return provider.Intent(action="cart"), {}
+
+    monkeypatch.setattr(provider, "extract", misclassified)
+    chat.client.patch("/api/profile", headers=chat.headers,
+                      json=dict(city=city,diet=diet,allergens=allergens,budget=budget)).raise_for_status()
+    response = chat.events(prompt)
+    assert reason in response["message_delta"][0]["text"]
+    assert not response.get("cart_updated") and not response.get("confirmation_required")
+
+
+def test_manual_discovery_exact_variant_and_relative_constraints(chat, monkeypatch):
+    async def ambiguous(*args):
+        return provider.Intent(action="ambiguous"), {}
+
+    monkeypatch.setattr(provider, "extract", ambiguous)
+    chat.client.patch("/api/profile", headers=chat.headers,
+                      json={"city":"Delhi","diet":"eggetarian","budget":600}).raise_for_status()
+    result = chat.events("Find Veg Hakka Noodles Combo")["recommendation"][0]
+    menu = chat.client.get("/api/restaurants", headers=chat.headers, params={"dish_name":"Veg Hakka Noodles Combo"}).json()
+    options = {d["id"]:d for r in menu["restaurants"] for d in r["dishes"]}
+    assert result["dish_id"] in options
+    cheaper = chat.events("Show me something cheaper.")["recommendation"][0]
+    assert cheaper["unit_price"] < options[result["dish_id"]]["price"]
+    milder = chat.events("Anything less spicy?")
+    if "recommendation" in milder:
+        assert milder["recommendation"][0]["spice_level"] < cheaper["spice_level"]
+    else:
+        assert cheaper["spice_level"] == 0 and "already" in milder["message_delta"][0]["text"]
+
+
+@pytest.mark.parametrize("city,diet,allergens,budget,prompt,ids", [
+    ("Bengaluru","veg",["peanut"],1000,"Find Mysore Masala Dosa from Chaat Hub 1",{"D0001"}),
+    ("Hyderabad","nonveg",["shellfish"],1000,"Find Fish Fry Special from Spice Kitchen 16",{"D0386","D0391"}),
+    ("Hyderabad","nonveg",["shellfish"],1000,"Find Mutton Biryani Large",{"D0082","D0090"}),
+    ("Chennai","jain",["dairy","tree_nut"],500,"Find Sprouts Chaat Combo",{"D0132","D0745","D1338","D2545","D2548"}),
+    ("Mumbai","veg",["gluten"],500,"Find Medu Vada Combo from Dosa Express 2",{"D0050"}),
+    ("Delhi","eggetarian",["peanut"],600,"Find Egg Fried Rice Combo",{"D0066","D0663","D1859"}),
+    ("Pune","veg",["dairy"],500,"Find Peanut Chikki Large",{"D0558","D1159","D1162","D2957"}),
+])
+def test_manual_discovery_catalogue_matches(chat, monkeypatch, city, diet, allergens, budget, prompt, ids):
+    async def misclassified(*args):
+        return provider.Intent(action="ambiguous"), {}
+
+    monkeypatch.setattr(provider, "extract", misclassified)
+    chat.client.patch("/api/profile", headers=chat.headers,
+                      json=dict(city=city,diet=diet,allergens=allergens,budget=budget)).raise_for_status()
+    result = chat.events(prompt)
+    assert result["recommendation"][0]["dish_id"] in ids
+    assert not result.get("cart_updated") and not result.get("order_placed")

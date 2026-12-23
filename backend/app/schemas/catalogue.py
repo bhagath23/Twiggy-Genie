@@ -82,3 +82,18 @@ class Menu(RestaurantInfo):
 class Results(BaseModel):
     restaurants: list[Menu]
     total: int
+
+
+class SearchInput(Filters):
+    restaurant_id: str | None = Field(default=None, min_length=1, max_length=4)
+    explain_no_match: bool = False
+
+
+class MatchBlockers(BaseModel):
+    allergens: list[Allergen] = Field(default_factory=list)
+    diets: list[Diet] = Field(default_factory=list)
+    closed: bool = False
+
+
+class SearchResults(Results):
+    blocked_by: MatchBlockers | None = None

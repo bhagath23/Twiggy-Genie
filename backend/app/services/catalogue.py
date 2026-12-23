@@ -1,11 +1,12 @@
 from uuid import UUID
 
-from sqlalchemy import false, or_, select
+from sqlalchemy import Select, false, or_, select
 from sqlalchemy.orm import Session
 
 from backend.app.guardrails.catalogue import allergens_allow, diet_allows
 from backend.app.models.entities import Dish, Restaurant, UserProfile
-from backend.app.schemas.catalogue import DishInfo, Filters, Match, Menu, RestaurantInfo, Results
+from backend.app.schemas.catalogue import (DishInfo, Filters, Match, MatchBlockers, Menu,
+                                           RestaurantInfo, Results, SearchInput, SearchResults)
 from backend.app.services.delivery import Delivery, haversine_km
 from backend.app.services.catalogue_terms import dessert_category, dish_terms
 
@@ -26,14 +27,9 @@ def _menu(info: RestaurantInfo, profile: UserProfile, budget: int) -> Menu:
                 budget_increase_requires_approval=budget > profile.budget)
 
 
-def _matches(db: Session, profile: UserProfile, f: Filters, budget: int,
-             restaurant_id: str | None = None) -> list[Menu]:
-    # Integer division also avoids PostgreSQL int4 overflow for large quantities.
+def _candidates(profile: UserProfile, f: Filters, restaurant_id: str | None) -> Select:
     query = select(Restaurant, Dish).join(Dish).where(
-        Restaurant.city == (f.city or profile.city), Restaurant.is_open,
-        Restaurant.rating >= f.min_restaurant_rating, Dish.rating >= f.min_dish_rating,
-        Dish.spice_level.between(f.min_spice, f.max_spice),
-        Dish.price.between(f.min_price, min(budget // f.quantity, f.max_price if f.max_price is not None else budget)),
+        Restaurant.city == (f.city or profile.city),
     )
     if restaurant_id is not None:
         query = query.where(Restaurant.id == restaurant_id)
@@ -49,7 +45,17 @@ def _matches(db: Session, profile: UserProfile, f: Filters, budget: int,
             query = query.where(false())
         for terms in groups:
             query = query.where(or_(*(Dish.name.icontains(term, autoescape=True) for term in terms)))
+    return query
 
+
+def _matches(db: Session, profile: UserProfile, f: Filters, budget: int,
+             restaurant_id: str | None = None) -> list[Menu]:
+    # Integer division also avoids PostgreSQL int4 overflow for large quantities.
+    query = _candidates(profile, f, restaurant_id).where(
+        Restaurant.is_open, Restaurant.rating >= f.min_restaurant_rating, Dish.rating >= f.min_dish_rating,
+        Dish.spice_level.between(f.min_spice, f.max_spice),
+        Dish.price.between(f.min_price, min(budget // f.quantity, f.max_price if f.max_price is not None else budget)),
+    )
     excluded = set(profile.allergens).union(f.excluded_allergens)
     delivery = Delivery.configured()
     travel: dict[str, int] = {}
@@ -87,6 +93,36 @@ def search(db: Session, owner: UUID, filters: Filters) -> Results:
     budget = profile.budget if filters.max_budget is None else filters.max_budget
     rows = _matches(db, profile, filters, budget)
     return Results(restaurants=rows[filters.offset:filters.offset + filters.limit], total=len(rows))
+
+
+def _blockers(db: Session, profile: UserProfile, filters: SearchInput) -> MatchBlockers | None:
+    if not filters.dish_name:
+        return None
+    excluded = set(profile.allergens).union(filters.excluded_allergens)
+    diets = {profile.diet, filters.diet or profile.diet}
+    blockers = MatchBlockers()
+    for restaurant, dish in db.execute(_candidates(profile, filters, filters.restaurant_id)):
+        if not restaurant.is_open:
+            blockers.closed = True
+            continue
+        conflicts = excluded.intersection(dish.allergens)
+        mismatches = {d for d in diets if not diet_allows(d, dish.veg_type, dish.jain_friendly)}
+        if not conflicts and not mismatches:
+            # At least one open match passed the safety checks. Don't attribute
+            # the empty result to allergies or diet when another limit decided it.
+            return None
+        blockers.allergens = sorted(set(blockers.allergens) | conflicts)
+        blockers.diets = sorted(set(blockers.diets) | mismatches)
+    return blockers if blockers.allergens or blockers.diets or blockers.closed else None
+
+
+def tool_search(db: Session, owner: UUID, filters: SearchInput) -> SearchResults:
+    profile = db.get(UserProfile, owner)
+    budget = profile.budget if filters.max_budget is None else filters.max_budget
+    rows = _matches(db, profile, filters, budget, filters.restaurant_id)
+    blocked = _blockers(db, profile, filters) if filters.explain_no_match and not rows else None
+    return SearchResults(restaurants=rows[filters.offset:filters.offset + filters.limit],
+                         total=len(rows), blocked_by=blocked)
 
 
 def menu(db: Session, owner: UUID, restaurant_id: str, filters: Filters) -> Menu:

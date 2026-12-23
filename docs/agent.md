@@ -29,6 +29,10 @@ The Gemini adapter uses the generateContent API with a forced record_intent func
 
 A request-scoped graph routes classify to handle, checkout, reconcile or the end of the turn. The graph state carries the selected route and final message. Its per-turn context carries validated filters, recent dish and order IDs, the authenticated MCP client, and the pending checkout stage. There are no model-selected commerce tool loops.
 
+Literal find, add and named removal commands preserve dish variants before any provider call. Free-form requests are still parsed by the configured provider and validated in code. A numbered chat prefix is accepted for commands while checkout approval still uses the original utterance. Named partial removals update the matched cart line. Mixed mutations ask which edit to make first.
+
+Relative discovery compares the most recent recommendation's catalogue price or spice level. Same-restaurant discovery uses the cart's restaurant or the last recommendation when the cart is empty. When a cart has items, “order it” previews that cart. It never substitutes a later recommendation or creates an order without approval.
+
 Handle applies validated filters to real search or menu calls. Price, ETA, diet and excluded allergens accumulate conservatively. Catalogue search and checkout also enforce the stored user profile. A fresh conversation starts with new conversation filters. The shared cart retains its staged restrictions. Quantity adjustments and replacements use atomic replacement when additional constraints must travel with the edit.
 
 Genie asks one question for an unspecified meal or a missing edit target. It selects an eligible result when enough information exists, preferring exact names and then simulated ETA. It reports an unavailable match without inventing a substitute. For multiple orders without a known target it asks for the order ID. Natural-language extraction still depends on the configured Gemini model. Structured validation cannot establish that every phrase was interpreted as intended.

@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from backend.app.db.session import engine
 from backend.app.mcp import contracts as c
-from backend.app.schemas.catalogue import Filters, Menu, Results
+from backend.app.schemas.catalogue import Menu, SearchInput, SearchResults
 from backend.app.schemas.checkout import Selection
 from backend.app.services import catalogue, orders
 from backend.app.services.cart import Basket, CommerceError
@@ -46,8 +46,9 @@ def clear(db: Session, owner: UUID, args: c.Empty) -> dict:
 
 
 TOOLS = {
-    "search_restaurants": operation("Search open restaurants and eligible dishes in the profile city by default.",
-        Filters, Results, catalogue.search),
+    "search_restaurants": operation("Search open restaurants and eligible dishes in the profile city by default. "
+        "Optionally scope by catalogue restaurant ID or explain why a named search had no eligible matches.",
+        SearchInput, SearchResults, catalogue.tool_search),
     "get_menu": operation("Get the eligible menu for an original restaurant ID, with optional search filters.",
         c.MenuInput, Menu, lambda db, uid, a: catalogue.menu(db, uid, a.restaurant_id, a)),
     "add_to_cart": operation("Add a dish. Quantities accumulate to 99 per dish. Constraints persist until cleared.",
