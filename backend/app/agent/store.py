@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import NullPool
 
 from backend.app.models.conversation import Conversation, Turn
+from backend.app.models.entities import UserProfile
 
 
 def owned(db: Session, owner: UUID, cid: UUID) -> Conversation:
@@ -41,6 +42,8 @@ class Admission:
                     raise HTTPException(409,"Request already received")
                 self.recover = bool(db.scalar(select(Turn.id).where(Turn.owner==owner,Turn.status.in_(["running","uncertain"])).limit(1)))
                 self.phase,self.memory = c.phase,dict(c.memory)
+                profile = db.get(UserProfile, owner)
+                self.city = profile.city if profile else None
                 self.pending = json.loads(self.cipher.decrypt(c.pending)) if c.pending else {}
                 c.phase,c.pending = "normal",None
                 t = Turn(owner=owner,conversation=cid,request_id=rid,user_text=message)

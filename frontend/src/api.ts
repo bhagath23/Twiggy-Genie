@@ -6,6 +6,9 @@ export interface Order {order_id:string;total:number;status:string;created_at?:s
 export interface ChatEvent {type:string;data:{text?:string;tool?:string;outcome?:string;elapsed_ms?:number;preview_id?:string;items?:Item[];total?:number;restaurant?:string;eta_minutes?:number;detail?:string;code?:string}}
 export interface Turn {request_id:string;user:string;assistant:string;status:string;events:ChatEvent[]}
 export interface Conversation {id:string;phase:string}
+export interface WeatherSnapshot {temperature_c:number;condition:string;condition_label:string;weather_code:number;precipitation_mm:number;source:string;observed_at:string|null}
+export interface DishSuggestion {dish_id:string;dish_name:string;restaurant_id:string;restaurant_name:string;cuisine:string;price:number;eta_minutes:number;rating:number;spice_level:number;reason:string;prompt:string}
+export interface SuggestionsResponse {city:string;slot:string;slot_label:string;ist_time:string;weather_available:boolean;weather:WeatherSnapshot|null;headline:string;attribution:string|null;suggestions:DishSuggestion[]}
 export async function request(path:string,method='GET',body?:unknown,signal?:AbortSignal){
  const token=sessionStorage.getItem('twiggy.session')
  const res=await fetch(base+path,{method,signal,cache:'no-store',headers:{...(token?{Authorization:'Bearer '+token}:{}),...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined})

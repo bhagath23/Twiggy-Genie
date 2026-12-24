@@ -456,3 +456,27 @@ def test_food_and_drink_request_is_not_silently_truncated(chat):
     reply = result["message_delta"][0]["text"]
     assert "drink" in reply and "food" in reply and "?" in reply
     assert not result.get("cart_updated") and not result.get("confirmation_required")
+
+
+def test_clarification_keeps_offer_but_new_search_replaces_it(chat, monkeypatch):
+    async def extract(text, memory):
+        if text == "aloo paratha":
+            return provider.Intent(action="discover", filters={"dish_name":text}), {}
+        return provider.Intent(action="ambiguous"), {}
+
+    monkeypatch.setattr(provider, "extract", extract)
+    offer = chat.events("aloo paratha")["recommendation"][0]
+    question = chat.events("Hmm")
+    assert not question.get("cart_updated")
+    explained = chat.events("I didn't understand")
+    reply = explained["message_delta"][0]["text"]
+    assert offer["name"] in reply and str(offer["unit_price"]) in reply
+    assert not explained.get("tool_started")
+    preview = chat.events("add that")["confirmation_required"][0]
+    assert preview["items"][0]["dish_id"] == offer["dish_id"]
+    assert not chat.client.get("/api/orders", headers=chat.headers).json()
+    chat.events("clear my cart")
+    chat.events("aloo paratha")
+    chat.events("Find nonexistentmeal")
+    followup = chat.events("add that")
+    assert not followup.get("cart_updated") and not followup.get("confirmation_required")

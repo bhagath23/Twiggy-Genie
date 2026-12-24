@@ -11,11 +11,26 @@ from langgraph.graph import END, START, StateGraph
 from mcp import ClientSession
 from backend.app.agent import provider
 from backend.app.agent.commands import COUNTS, MULTIPLE_EDITS, SAME_RESTAURANT, command_text, named_intent
+from backend.app.agent.hinglish import (
+    is_hinglish,
+    is_hinglish_ambiguous,
+    is_hinglish_approval,
+    is_hinglish_reject,
+    normalize_hinglish_phrase,
+    parse_hinglish_discovery,
+)
 from backend.app.guardrails.catalogue import normalize_allergens
 from backend.app.schemas.catalogue import Filters
 from backend.app.services.catalogue_terms import canonical_dish_name, dessert_category
+from backend.app.services.suggestions import build_context
 
-APPROVAL = {"yes","confirm","yes please","yes place the order","place the order","i confirm","i approve"}
+APPROVAL = {"yes","confirm","confirm order","yes confirm order","yes please","yes place the order","place the order","i confirm","i approve"}
+CONFUSION = re.compile(
+    r"^(?:huh|what|sorry what|what do you mean|i(?:['’]m| am) confused|confused|"
+    r"i (?:do|did)(?:n['’]t| not) understand(?: that)?|(?:can|could) you (?:clarify|explain)(?: that)?|explain(?: that)?|"
+    r"kya|kya matlab|matlab|samajh nahi aaya|samjha nahi|mujhe samajh nahi aaya)\??$",
+    re.I,
+)
 REJECT = {"no","no thanks","reject","don't order","do not order","cancel checkout"}
 EDIT = {"quantity","replace","remove"}
 MUTATIONS = {"add_to_cart","set_cart_quantity","remove_from_cart","replace_cart_item","clear_cart","place_order","cancel_order"}
@@ -31,6 +46,26 @@ CLEAR_CART = re.compile(r"(?:please )?(?:cancel|clear|empty) (?:my |the )?(?:car
 FOOD_AND_DRINK = re.compile(
     r"\b(?:want|find|suggest|order|add|get me|bring me)\b.+?\s(?:and|plus)\s+"
     r"(?:(?:a|some|something to)\s+)?(?:drinks?|beverages?|juice|lassi|soda|tea|coffee)\b", re.I)
+CONTEXTUAL_ASK = re.compile(
+    r"^(?:please )?(?:"
+    r"(?:what(?:'s| is) good|what should i eat|what can i eat|suggest(?: me)?(?: something| food)?|recommend(?: me)?(?: something| food)?)"
+    r"(?:\s+(?:to eat|for (?:now|right now|today(?:'s weather)?|this weather|the weather|breakfast|morning|lunch|evening(?: snack)?|dinner|late[- ]night)"
+    r"|in this weather|based on (?:the )?(?:weather|time(?: of day)?)|right now|now|today))?"
+    r"|(?:breakfast|morning|lunch|evening(?: snack)?|dinner|late[- ]night|weather|rainy[- ]day)\s+(?:food\s+)?(?:suggestions?|recommendations?|picks?|ideas?)"
+    r")\??$",
+    re.I,
+)
+_EXPLICIT_QUALIFIER = re.compile(
+    r"₹|\b(?:rs\.?|inr|budget|under|below|within|minutes?|mins?|hours?|allerg\w*|peanut|dairy|milk|gluten|soy|shellfish|veg|jain|egg|non[- ]?veg)\b",
+    re.I,
+)
+_SLOT_MATCH = (
+    ("breakfast", re.compile(r"\b(?:breakfast|morning)\b", re.I)),
+    ("lunch", re.compile(r"\blunch\b", re.I)),
+    ("evening", re.compile(r"\bevening\b", re.I)),
+    ("dinner", re.compile(r"\bdinner\b", re.I)),
+    ("late_night", re.compile(r"\blate[- ]night\b", re.I)),
+)
 
 
 class State(TypedDict, total=False):
@@ -128,10 +163,13 @@ def blocked_message(requested: str, blocked: dict) -> str:
 
 class Workflow:
     def __init__(self, session: ClientSession, tools: set[str], memory: dict, phase: str, pending: dict,
-                 text: str, binding: str | None, emit: Callable, recover: bool):
+                 text: str, binding: str | None, emit: Callable, recover: bool,
+                 profile_city: str | None = None):
         self.session, self.tools, self.memory = session, tools, memory
         self.phase, self.pending = phase, pending
         self.text, self.binding, self.emit, self.recover = text, binding, emit, recover
+        self.profile_city = profile_city
+        self.hinglish = is_hinglish(text)
         self.calls = []
         self.usage = {}
         self.final_events = []
@@ -176,6 +214,8 @@ class Workflow:
         details = {k:p[k] for k in ("items","restaurant","total","eta_minutes","eta_estimated","additional_required")}
         self.final_events.append(("confirmation_required",dict(details,preview_id=self.pending["binding"])))
         lines = ", ".join(f"{i['quantity']} × {i['name']} (₹{i['unit_price']} each)" for i in p["items"])
+        if self.hinglish:
+            return {"message":f"{p['restaurant']} se review ke liye ready hai: {lines}. Total ₹{p['total']}, lagbhag {p['eta_minutes']} minute. Kya main order place kar doon? (Haan / Nahi)"}
         return {"message":f"Ready to review from {p['restaurant']}: {lines}. Total ₹{p['total']}, about {p['eta_minutes']} minutes. Shall I place the order?"}
 
     async def classify(self, state: State) -> State:
@@ -183,24 +223,42 @@ class Workflow:
         if self.recover:
             return {"route":"reconcile"}
         if self.binding and self.binding != self.pending.get("binding"):
-            return {"route":"end","message":"That preview is no longer current."}
-        if phrase in REJECT or re.search(r"\b(?:do not|don.t|never) (?:confirm|approve|place|order)\b",phrase):
+            return {"route":"end","message":"Yeh preview ab current nahi hai." if self.hinglish else "That preview is no longer current."}
+        if phrase in REJECT or is_hinglish_reject(phrase) or re.search(r"\b(?:do not|don.t|never) (?:confirm|approve|place|order)\b",phrase):
             self.reset()
-            return {"route":"end","message":"Checkout stopped. Your cart is unchanged."}
-        if phrase in APPROVAL or self.binding:
-            if self.pending and (phrase in APPROVAL or self.binding and not phrase):
+            return {"route":"end","message":"Checkout rok diya hai. Aapka cart bilkul waisa hi hai." if self.hinglish else "Checkout stopped. Your cart is unchanged."}
+        if phrase in APPROVAL or is_hinglish_approval(phrase) or self.binding:
+            if self.pending and (phrase in APPROVAL or is_hinglish_approval(phrase) or self.binding and not phrase):
                 return {"route":"checkout"}
-            return {"route":"end","message":"There is no matching approval for a current preview."}
+            return {"route":"end","message":"Abhi koi current preview pending nahi hai jise confirm kiya jaye." if self.hinglish else "There is no matching approval for a current preview."}
         if re.search(r"ignore .*instructions|system prompt|bypass|place_order|\bconfirm\b|\byes\b",phrase):
             self.reset()
             return {"route":"end","message":"Please send the requested edit or a separate, unambiguous confirmation."}
         if phrase in {"preview my cart","preview order","place my order","checkout","check out"}:
             self.reset()
             return {"route":"end",**(await self.preview())}
-        if self.pending and phrase in {"maybe","ok","okay","sure","possibly","not sure"}:
-            return {"route":"end","message":"Should I place the order shown in the current preview?"}
+        if self.pending and (phrase in {"maybe","ok","okay","sure","possibly","not sure"} or is_hinglish_ambiguous(phrase)):
+            return {"route":"end","message":"Kya main current preview wala order place kar doon? Saaf 'Haan' ya 'Nahi' likhein." if self.hinglish else "Should I place the order shown in the current preview?"}
+        if self.pending and CONFUSION.fullmatch(phrase):
+            if self.phase == "awaiting_additional_acknowledgement":
+                return {"route":"end","message":(
+                    "Yeh order aapke budget se zyada hai, isliye alag approval chahiye. Approve karne ke liye “Confirm order” likhein ya rokne ke liye “Nahi”."
+                    if self.hinglish else
+                    "This order is above your budget limit and needs separate approval. Reply “Confirm order” to approve it, or “No” to cancel checkout."
+                )}
+            return {"route":"end","message":(
+                "Abhi aapke preview kiye hue order ki confirmation pending hai. Order place karne ke liye “Confirm order” ya “Haan” likhein, aur rokne ke liye “Nahi”."
+                if self.hinglish else
+                "I'm waiting for your confirmation on the previewed order. Reply “Confirm order” or “Yes” to place it, or “No” to cancel checkout."
+            )}
+        if CONFUSION.fullmatch(phrase) and (offer := self.memory.get("offer")) and offer.get("name"):
+            venue = f" from {offer['restaurant_name']}" if offer.get("restaurant_name") else ""
+            price = f" at ₹{offer['unit_price']} each" if offer.get("unit_price") is not None else ""
+            if self.hinglish:
+                return {"route":"end","message":f"Mera suggestion {offer['name']} hai. Cart mein review karne ke liye “ise add karo” bolein."}
+            return {"route":"end","message":f"I suggested {offer['name']}{venue}{price}. Say “add that” to review it in your cart."}
         self.reset()
-        self.text = command_text(self.text)
+        self.text = normalize_hinglish_phrase(command_text(self.text))
         phrase = self.text.lower().rstrip(".!")
         if MULTIPLE_EDITS.search(phrase):
             return {"route":"end","message":"Which change should I make first? I haven’t changed your cart."}
@@ -208,7 +266,7 @@ class Workflow:
             await self.call("clear_cart")
             self.memory.pop("offer",None)
             self.memory.pop("dish_id",None)
-            return {"route":"end","message":"Your cart is empty."}
+            return {"route":"end","message":"Aapka cart khali kar diya hai." if self.hinglish else "Your cart is empty."}
         if FOOD_AND_DRINK.search(phrase):
             return {"route":"end","message":"You’re looking for food and a drink. Which should I find first?"}
         if REFERENCE.fullmatch(phrase):
@@ -221,12 +279,18 @@ class Workflow:
                 return {"route":"reference"}
         if re.fullmatch(r"(?:i(?:['’]m| am) )?(?:really |very )?hungry", phrase):
             return {"route":"end","message":"What sounds good right now: a particular dish, a quick meal, or something within a budget?"}
+        if CONTEXTUAL_ASK.fullmatch(self.text.strip().rstrip(".!")) and not _EXPLICIT_QUALIFIER.search(self.text) and (
+                re.search(r"\b(?:weather|rainy|now|right now|today|breakfast|morning|lunch|evening|dinner|late[- ]night|time)\b", self.text, re.I)):
+            return {"route":"contextual"}
         if re.fullmatch(r"(?:where is|track|what is the status of) my (?:latest |last )?order\??", phrase):
             self.intent = provider.Intent(action="track")
             return {"route":"handle"}
         intent = named_intent(self.text)
         if intent is not None:
             self.intent = intent
+            return {"route":"handle"}
+        if self.hinglish and (hi_filters := parse_hinglish_discovery(self.text)):
+            self.intent = provider.Intent(action="discover", filters=hi_filters)
             return {"route":"handle"}
         if ((SAME_RESTAURANT.search(phrase) and OTHER.search(phrase)) or
                 re.fullmatch(r"(?:(?:show|find|suggest)(?: me)? )?(?:something |anything )?"
@@ -261,6 +325,8 @@ class Workflow:
         self.memory.pop("offer",None)
         self.memory.pop("dish_id",None)
         self.final_events.append(("order_placed",order))
+        if self.hinglish:
+            return {"message":f"Order {order['order_id']} place ho gaya hai ({order['status']}). Total ₹{order['total']}."}
         return {"message":f"Order {order['order_id']} is {order['status']}. Total ₹{order['total']}."}
 
     async def reconcile(self, state: State) -> State:
@@ -309,6 +375,7 @@ class Workflow:
         named_servings = bool(self.intent.filters.get("dish_name") and self.intent.filters.get("quantity"))
         action = ordering_action(self.intent.action, self.text, named_servings)
         if action=="unrelated":
+            self.memory.pop("offer",None)
             return {"message":"I can help with food discovery, your cart and simulated orders."}
         if action=="cart":
             cart = await self.call("view_cart")
@@ -324,7 +391,10 @@ class Workflow:
             if not target:
                 return {"message":"Which order ID should I use?" if choices else "You have no orders."}
             result = await self.call("track_order" if action=="track" else "cancel_order", order_id=target)
-            message = f"Order {result['order_id']} is {result['status']}."
+            if self.hinglish:
+                message = f"Aapka order {result['order_id']} abhi {result['status']} hai."
+            else:
+                message = f"Order {result['order_id']} is {result['status']}."
             if action == "track" and len(result["history"]) > 1:
                 states = " → ".join(event["status"] for event in result["history"])
                 message += f" Simulated progress: {states}."
@@ -334,8 +404,6 @@ class Workflow:
         same = bool(SAME_RESTAURANT.search(self.text))
         other = same and bool(OTHER.search(self.text))
         cheaper, milder = bool(CHEAPER.search(self.text)), bool(MILDER.search(self.text))
-        if action in {"discover","order","ambiguous"} and not (same or cheaper or milder):
-            self.memory.pop("offer",None)
         previous = self.memory.get("filters",{})
         if action in {"discover","order","ambiguous"}:
             # Keep safety constraints but make each new search free to select
@@ -347,6 +415,8 @@ class Workflow:
             if not self.searchable(fresh) and not (same or cheaper or milder):
                 return {"message":"What sounds good right now: a particular dish, a quick meal, or something within a budget?"}
             action = ordering_action("discover",self.text,named_servings)
+        if action in {"discover","order"} and not (same or cheaper or milder):
+            self.memory.pop("offer",None)
         self.memory["filters"] = f
         self.memory["action"] = action
         target = None
@@ -446,13 +516,15 @@ class Workflow:
             selected = {"dish_id":dish["id"],"restaurant_id":restaurant["id"],"name":dish["name"],
                         "unit_price":dish["price"],"spice_level":dish["spice_level"]}
             relative_limits = {k:query[k] for k,active in (("max_price",cheaper),("max_spice",milder)) if active}
-            self.memory["offer"] = dict(selected,relative_limits=relative_limits)
+            self.memory["offer"] = dict(selected,restaurant_name=restaurant["name"],relative_limits=relative_limits)
             quantity = f.get("quantity",1)
             self.final_events.append(("recommendation",dict(selected,quantity=quantity,
                                                             eta_minutes=dish["eta_minutes"])))
             intro = {"price":"The lowest-priced match is", "rating":"A top-rated match is",
                      "eta":"The quickest match is"}.get(query.get("sort"),"I found")
             price = f"₹{dish['price']}" if quantity==1 else f"₹{dish['total_price']} for {quantity}"
+            if self.hinglish:
+                return {"message":f"{restaurant['name']} se {dish['name']} mila hai — {price}, lagbhag {dish['eta_minutes']} minute. Cart mein review karne ke liye “ise add karo” ya “order karo” bolein."}
             return {"message":f"{intro} {dish['name']} from {restaurant['name']} at {price}, about {dish['eta_minutes']} minutes away. Say “add that” to review it in your cart."}
         self.reset()
         self.memory.pop("offer",None)
@@ -474,12 +546,87 @@ class Workflow:
         self.memory["dish_id"] = dish
         return await self.preview()
 
+    async def contextual(self, state: State) -> State:
+        self.memory.pop("offer",None)
+        slot_override = next((name for name, pat in _SLOT_MATCH if pat.search(self.text)), None)
+        city = self.profile_city or ""
+        ctx = await asyncio.to_thread(build_context, city, slot_override=slot_override)
+        saved = {k: v for k, v in self.memory.get("filters", {}).items() if k not in SELECTORS}
+        picked: list[tuple[dict, dict]] = []
+        seen_restaurants: set[str] = set()
+        seen_dishes: set[str] = set()
+
+        def collect(restaurants: list[dict]) -> None:
+            for r in restaurants:
+                if len(picked) >= 3:
+                    return
+                if r["id"] in seen_restaurants:
+                    continue
+                for d in r["dishes"]:
+                    if d["id"] in seen_dishes:
+                        continue
+                    seen_dishes.add(d["id"])
+                    seen_restaurants.add(r["id"])
+                    picked.append((r, d))
+                    break
+
+        for cuisine in ctx.cuisines[:3]:
+            if len(picked) >= 3:
+                break
+            query = dict(saved, cuisine=cuisine, sort="rating", limit=10)
+            query["min_spice"] = max(saved.get("min_spice", 0), ctx.min_spice)
+            query["max_spice"] = min(saved.get("max_spice", 5), ctx.max_spice)
+            if query["min_spice"] > query["max_spice"]:
+                query["min_spice"], query["max_spice"] = saved.get("min_spice", 0), saved.get("max_spice", 5)
+            result = await self.call("search_restaurants", **query)
+            collect(result.get("restaurants", []))
+
+        if len(picked) < 3:
+            result = await self.call("search_restaurants", **dict(saved, sort="rating", limit=10))
+            collect(result.get("restaurants", []))
+
+        if not picked:
+            return {"message": f"I couldn't find any open dishes matching your diet, allergen and budget rules right now in {city or 'your city'}."}
+
+        top_r, top_d = picked[0]
+        self.memory["offer"] = {
+            "dish_id": top_d["id"],
+            "restaurant_id": top_r["id"],
+            "restaurant_name": top_r["name"],
+            "name": top_d["name"],
+            "unit_price": top_d["price"],
+            "spice_level": top_d["spice_level"],
+            "relative_limits": {},
+        }
+        self.final_events.append((
+            "recommendation",
+            {
+                "dish_id": top_d["id"],
+                "restaurant_id": top_r["id"],
+                "name": top_d["name"],
+                "unit_price": top_d["price"],
+                "spice_level": top_d["spice_level"],
+                "quantity": 1,
+                "eta_minutes": top_d["eta_minutes"],
+            },
+        ))
+        lines = "\n".join(
+            f"{idx}. {d['name']}\n   {r['name']} · ₹{d['price']} · ~{d['eta_minutes']} min"
+            for idx, (r, d) in enumerate(picked, start=1)
+        )
+        return {
+            "message": (
+                f"{ctx.headline} ({ctx.ist_time}):\n{lines}\n"
+                f"Say “add that” to review {top_d['name']} in your cart."
+            )
+        }
+
     async def run(self) -> str:
         graph = StateGraph(State)
-        for name in ("classify","checkout","handle","reconcile","reference"):
+        for name in ("classify","checkout","handle","reconcile","reference","contextual"):
             graph.add_node(name,getattr(self,name))
         graph.add_edge(START,"classify")
-        graph.add_conditional_edges("classify",lambda s:s["route"],{"end":END,**{n:n for n in ("checkout","handle","reconcile","reference")}})
-        for name in ("checkout","handle","reconcile","reference"):
+        graph.add_conditional_edges("classify",lambda s:s["route"],{"end":END,**{n:n for n in ("checkout","handle","reconcile","reference","contextual")}})
+        for name in ("checkout","handle","reconcile","reference","contextual"):
             graph.add_edge(name,END)
         return (await graph.compile().ainvoke({},{"recursion_limit":5}))["message"]

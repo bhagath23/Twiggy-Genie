@@ -62,6 +62,14 @@ The frontend can be built for Vercel using frontend as its root, npm run build a
 
 Run npm run build for TypeScript and production bundling. With Chrome installed, the frontend and backend running, and Gemini available, npm run test:ui exercises registration, ordering, multi-turn edits and tracking through the UI. This creates a dedicated account and simulated orders in the configured local database.
 
+## Bonus features — Phases A–C
+
+- **Recommendations** use the time of day in India and available city weather from Open-Meteo to suggest eligible catalogue dishes. If weather is unavailable, time-based recommendations remain available.
+- **Hinglish chat** supports food requests and checkout responses. Genie can explain a recommendation and retain the dish for “add that.” Checkout still requires explicit approval.
+- **Browser voice controls** support editable dictation in `en-IN` and `hi-IN`, plus optional spoken replies. Review and send the transcript yourself. Microphone permission, dictation and playback still need manual verification in Chrome and Edge.
+
+The release owner reported **133/133 backend tests passing in 74.77 seconds** and a **successful frontend production build in 2.11 seconds**. These features require no schema migration or new API key. Enable outbound HTTPS to `api.open-meteo.com` for live weather, or set `WEATHER_ENABLED=false` to use time alone.
+
 ## Phase 6A — live evaluation
 
 With Docker, the official private dataset and a working Gemini key and model in .env, run from the repository root:

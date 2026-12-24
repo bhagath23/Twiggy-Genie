@@ -14,6 +14,7 @@ from backend.app.services.cart import CommerceError
 from backend.app.api.accounts import router
 
 from backend.app.api.catalogue import router as catalogue_router
+from backend.app.api.suggestions import router as suggestions_router
 from backend.app.services.catalogue import UnknownRestaurant
 
 from backend.app.auth.security import DB
@@ -31,6 +32,7 @@ app.include_router(router)
 app.include_router(checkout_router)
 app.include_router(agent_router)
 app.include_router(catalogue_router)
+app.include_router(suggestions_router)
 
 
 @app.exception_handler(PoolTimeout)

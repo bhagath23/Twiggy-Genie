@@ -67,7 +67,9 @@ SYSTEM = ("Extract a food ordering intent. Only extract explicit constraints. Us
           "Use quantity for a requested number of servings and action quantity for a cart edit. "
           "Prior filters are context only. Do not repeat an earlier dish or restaurant for a fresh search. "
           "Do not infer budget from minutes or quantity. Do not approve purchases. "
-          "Diet values veg, jain, eggetarian, nonveg. Amounts are INR, ETA minutes, spice 0-5.")
+          "Diet values veg, jain, eggetarian, nonveg. Amounts are INR, ETA minutes, spice 0-5. "
+          "Understand Romanized Hindi / Hinglish requests (e.g. sasta=cheaper, teekha=spicy, kam teekha=less spicy, "
+          "bina=without, andar=under, dikhao=discover, khali=clear, kahan hai=track, do=2).")
 TOKEN_KEYS = ("promptTokenCount", "candidatesTokenCount", "thoughtsTokenCount", "totalTokenCount")
 
 

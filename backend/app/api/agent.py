@@ -95,7 +95,8 @@ async def process_turn(a: Admission, body: Message, token: str, queue: asyncio.Q
                 stage = "mcp_discovery"
                 discovered = {t.name for t in (await session.list_tools()).tools}
                 flow = Workflow(session,discovered,a.memory,a.phase,a.pending,body.text,
-                                str(body.preview_id) if body.preview_id else None,emit,a.recover)
+                                str(body.preview_id) if body.preview_id else None,emit,a.recover,
+                                profile_city=a.city)
                 stage = "workflow"
                 # Catch business errors before leaving SDK task-group context.
                 try:
