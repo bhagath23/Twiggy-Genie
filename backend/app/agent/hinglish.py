@@ -62,7 +62,7 @@ _HINGLISH_MARKER = re.compile(
 _NEGATION_RE = re.compile(r"\b(?:mat|nahi|nahin|na)\s+(?:order|confirm|approve|place|karo)\b|\border\s+mat\s+karo\b", re.I)
 
 _CLEAR_CART_HI = re.compile(r"^(?:please\s+)?(?:mera\s+|apna\s+)?cart\s+(?:khali|empty|clear|saaf)\s*(?:kar\s*do|kardo|karo)?$", re.I)
-_ADD_REF_HI = re.compile(r"^(?:please\s+)?(?:ise|isko|yeh|ye)\s+add\s*(?:kar\s*do|kardo|karo)$", re.I)
+_ADD_REF_HI = re.compile(r"^(?:please\s+)?(?:ise|isko|yeh|ye)\s+(?:cart\s+(?:mein|me)\s+)?add\s*(?:kar\s*do|kardo|karo)$", re.I)
 _TRACK_HI = re.compile(r"^(?:please\s+)?(?:mera\s+|latest\s+)?order\s+(?:kahan|kidhar|status)\s*(?:hai|batao|dikhao)?\??$", re.I)
 _CANCEL_ORDER_HI = re.compile(r"^(?:please\s+)?(?:mera\s+|latest\s+)?order\s+cancel\s*(?:kar\s*do|kardo|karo)?$", re.I)
 _CHEAPER_HI = re.compile(r"^(?:isse\s+|aur\s+)?sasta\s*(?:wala|wali|kuch)?\s*(?:dikhao|chahiye|batao)?\??$", re.I)
@@ -125,6 +125,17 @@ def normalize_hinglish_phrase(text: str) -> str:
     out = re.sub(r"\b(?:teekha|tikha)\b", "spicy", out, flags=re.I)
     out = re.sub(r"\b(?:rupaye|rupye)\b", "rupees", out, flags=re.I)
     return out
+
+
+def romanize_food_request(text: str) -> str | None:
+    """Translate a fully recognized food request; never drop unknown constraints."""
+    words = {"मुझे":"mujhe","रुपये":"rupaye","रुपए":"rupaye","के":"ke","अंदर":"andar",
+             "डोसा":"dosa","इडली":"idli","पनीर":"paneer","पराठा":"paratha","बिरयानी":"biryani",
+             "चाहिए":"chahiye","दिखाओ":"dikhao"}
+    tokens = text.rstrip("।?!").split()
+    if any(token not in words and not token.isdecimal() for token in tokens):
+        return None
+    return " ".join(words.get(token,token) for token in tokens)
 
 
 def parse_hinglish_discovery(text: str) -> dict | None:

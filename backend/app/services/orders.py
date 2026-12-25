@@ -1,5 +1,6 @@
 from datetime import UTC, datetime, timedelta
 import json
+from math import ceil, isfinite
 import os
 import secrets
 from uuid import UUID
@@ -9,9 +10,11 @@ from sqlalchemy.orm import Session
 
 from backend.app.auth.security import digest
 from backend.app.models.checkout import Confirmation, Order, OrderItem, StatusEvent
+from backend.app.models.entities import Dish, Restaurant
 from backend.app.schemas.account import ProfileView
 from backend.app.schemas.checkout import Place
 from backend.app.services.cart import Basket, Code, CommerceError
+from backend.app.services.delivery import haversine_km
 
 STATES = ("PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED")
 
@@ -25,6 +28,27 @@ def seconds(name: str, default: int) -> int:
     if not 1 <= value <= 86400:
         raise ValueError(f"{name} must be in 1..86400 seconds")
     return value
+
+
+def delivery_eta_minutes(prep_minutes: float, distance_km: float) -> float:
+    """Compute delivery ETA in minutes as prep_time + (distance * 1.2)."""
+    return max(0.0, prep_minutes) + max(0.0, distance_km) * 1.2
+
+
+def eta_step_seconds(prep_minutes: float, distance_km: float) -> int:
+    """Derive per-stage transition interval from ETA = prep_time + (distance * 1.2).
+
+    ORDER_TIME_SCALE optionally compresses wall-clock time for demos (default 1.0).
+    Explicit ORDER_STEP_SECONDS overrides the computed interval for deterministic tests.
+    """
+    if os.getenv("ORDER_STEP_SECONDS") is not None:
+        return seconds("ORDER_STEP_SECONDS", 60)
+    eta_minutes = delivery_eta_minutes(prep_minutes, distance_km)
+    time_scale = float(os.getenv("ORDER_TIME_SCALE", "1"))
+    if not isfinite(time_scale) or time_scale <= 0:
+        raise ValueError("ORDER_TIME_SCALE must be a positive finite number")
+    transitions = len(STATES) - 1
+    return max(1, min(86400, ceil((eta_minutes * 60.0) / (transitions * time_scale))))
 
 
 def fingerprint(cart: Basket, summary: dict) -> str:
@@ -77,9 +101,13 @@ def place(db: Session, owner: UUID, data: Place) -> dict:
             db.commit()
             return dict(code=Code.ADDITIONAL_CONFIRMATION_REQUIRED, acknowledgement=challenge, expires_at=expires)
 
+    restaurant = db.get(Restaurant, cart.cart.restaurant_id)
+    dish_rows = db.scalars(select(Dish).where(Dish.id.in_(cart.items))).all()
+    prep_minutes = max((d.prep_minutes for d in dish_rows), default=0)
+    distance_km = haversine_km(cart.profile.latitude, cart.profile.longitude, restaurant.lat, restaurant.lng)
     order = Order(user_id=owner, restaurant_id=cart.cart.restaurant_id, confirmation_digest=confirm.digest,
                   status="PLACED", total=summary["total"], created_at=stamp,
-                  step_seconds=seconds("ORDER_STEP_SECONDS", 60))
+                  step_seconds=eta_step_seconds(prep_minutes, distance_km))
     db.add(order)
     db.flush()
     db.add_all(OrderItem(order_id=order.id, **row) for row in summary["items"])
