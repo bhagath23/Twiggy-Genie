@@ -10,25 +10,13 @@ The system finds matching dishes, shows a cart preview, and places the order onl
 
 Built for the AccioJob India OpenAI competition (Round 2: Twiggy Genie).
 
-## Live links
-
-Replace each placeholder with your real address before submitting.
-
-| What | Address |
-| --- | --- |
-| Genie web app | `https://YOUR-WEB-APP` |
-| API base | `https://YOUR-API-HOST/api` |
-| MCP endpoint (Streamable HTTP) | `https://YOUR-API-HOST/mcp` |
-| Test token | `POST https://YOUR-API-HOST/api/eval/token` |
-| Health and readiness | `GET /health`, `GET /ready` |
-| API docs (Swagger) | `https://YOUR-API-HOST/docs` |
 
 ## Quick start for evaluators: get a test token and call MCP
 
 `POST /api/eval/token` creates a fresh user with the profile you send and returns `{"token": "..."}`. Use that token as the MCP bearer token.
 
 ```bash
-BASE=https://YOUR-API-HOST
+BASE= https://twiggy-genie-backend-p0pn.onrender.com
 curl -s -X POST "$BASE/api/eval/token" \
   -H "Content-Type: application/json" \
   -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
@@ -184,7 +172,7 @@ npm ci
 npm run dev
 ```
 
-Open <(https://twiggy-genie-delta-livid.vercel.app/)>, create an account and check city, diet, allergens and budget in Profile before ordering. Orders and delivery tracking are simulated.
+Open <https://twiggy-genie-delta-livid.vercel.app/>, create an account and check city, diet, allergens and budget in Profile before ordering. Orders and delivery tracking are simulated.
 
 For a production build use `npm run build`. Set `VITE_API_URL` to the public API base including `/api`, and set `WEB_ALLOWED_ORIGINS` on the backend to the exact frontend origin.
 
