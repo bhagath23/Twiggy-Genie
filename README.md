@@ -16,7 +16,7 @@ Built for the AccioJob India OpenAI competition (Round 2: Twiggy Genie).
 `POST /api/eval/token` creates a fresh user with the profile you send and returns `{"token": "..."}`. Use that token as the MCP bearer token.
 
 ```bash
-BASE= https://twiggy-genie-backend-p0pn.onrender.com
+BASE=https://twiggy-genie-backend-p0pn.onrender.com
 curl -s -X POST "$BASE/api/eval/token" \
   -H "Content-Type: application/json" \
   -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
