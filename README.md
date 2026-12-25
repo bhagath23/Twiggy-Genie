@@ -176,27 +176,6 @@ Open <https://twiggy-genie-delta-livid.vercel.app/>, create an account and check
 
 For a production build use `npm run build`. Set `VITE_API_URL` to the public API base including `/api`, and set `WEB_ALLOWED_ORIGINS` on the backend to the exact frontend origin.
 
-## Evaluation results
-
-`python -m evals.run` runs all 40 official sample intents against the real stack (real HTTP, real MCP, PostgreSQL, live model) and `python -m evals.report` summarizes them. Method: [evals/README.md](evals/README.md). Details: [docs/genie-usability.md](docs/genie-usability.md).
-
-| Metric | Original baseline | Earlier comparison | Current |
-| --- | ---: | ---: | ---: |
-| Scorable passes | 30/37 (81.1%) | 29/35 (82.9%) | **34/38 (89.5%)** |
-| Scoring failures | 7 | 6 | 4 |
-| Dataset-blocked intents | 2 | 2 | 2 |
-| Provider failures | 1 | 3 | 0 |
-| Constraint violations | 0 | 0 | **0** |
-| Mean attempt latency | 9.61 s | 10.68 s | 1.74 s |
-| Mean tool calls per attempt | 1.02 | 0.79 | 0.93 |
-| Estimated token cost | $0.00528 | $0.00497 | $0.00561 |
-
-Notes:
-
-- The 4 remaining failures are honest "nothing matches" answers: two cities had no open, eligible chicken biryani for the quantity and budget, and two dessert searches had nothing eligible under the limits. The agent does not break a rule to find a match.
-- Intents 5 and 6 are dataset-blocked: no paneer biryani exists in Pune, and "Spice House 7" does not exist. The agent invents nothing.
-- Latency excludes retry backoff and pacing. Costs are estimates from reported tokens at published prices. Runs used different environments and fallback settings, so numbers are descriptive.
-- Example fix: a generic "dessert" request was first searched as a dish name, but the catalogue stores desserts as a cuisine. It now maps to the category with all limits kept. See [docs/engineering-failures.md](docs/engineering-failures.md).
 
 ## Performance
 
